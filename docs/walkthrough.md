@@ -1,6 +1,8 @@
 # Presenter walkthrough
 
-Use the [OpenShift installation instructions](install.md#2a-openshift) first. All labs run on one cluster; dev, stage, and prod are separate namespaces. Budget roughly 45–60 minutes for the walkthrough. Registry polling and promotion reconciliation can add several minutes. Run the sections independently; `core` is a prerequisite for every lab. Hydrator and Promoter share one workflow. No command applies all preview features at once.
+Use the [OpenShift installation instructions](install.md#2a-openshift) first. All labs run on one cluster; dev, stage, and prod are separate namespaces. Budget roughly 45–60 minutes for the walkthrough. Registry polling and promotion reconciliation can add several minutes. Run the sections independently; `core` is a prerequisite for every lab. Hydrator and Promoter share one workflow.
+
+After setup, `bash scripts/demo.sh all` deploys core and the labs for steps 1–6 without Git write credentials. Image Updater requires its controller and registry access and uses Argo CD write-back. The command stops on the first validation or apply error. It skips integrity, Hydrator, and Promoter; follow their setup below separately. Continue through the walkthrough for observations, manual syncs, and failure experiments.
 
 The commands below use `oc` against your OpenShift cluster. For upstream Kubernetes, use `kubectl` in place of `oc`. With a custom render output directory, substitute that folder for `rendered` in the commands below. Export `ARGOCD_NAMESPACE`, `ARGOCD_INSTANCE`, `REPO_URL`, and `REVISION` as shown in installation. Log in with an Argo CD admin account for the presenter session. Tenant Applications have CLI identifiers such as `demo-team/demo-dev`; control-plane Applications use their simple name.
 

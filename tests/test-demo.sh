@@ -97,6 +97,7 @@ cat > "$work/cluster-cli" <<'BASH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
 if [[ "$*" == *--dry-run=server* && "${DEMO_TEST_FAIL:-0}" == 1 ]]; then exit 1; fi
+if [[ -n "${DEMO_TEST_FAIL_LAB:-}" && "$*" == *"/$DEMO_TEST_FAIL_LAB.yaml" ]]; then exit 1; fi
 BASH
 chmod +x "$work/cluster-cli"
 export KUBECTL="$work/cluster-cli" DEMO_TEST_LOG="$work/commands"
@@ -110,6 +111,27 @@ sed -n '3p' "$DEMO_TEST_LOG" | grep -q '^apply -f'
 if DEMO_TEST_FAIL=1 bash scripts/demo.sh apply tracking --output "$work/profile"; then exit 1; fi
 [[ $(wc -l < "$DEMO_TEST_LOG") == 2 ]]
 if bash scripts/demo.sh apply ../tracking --output "$work/profile"; then exit 1; fi
+: > "$DEMO_TEST_LOG"
+bash scripts/demo.sh all --output "$work/profile"
+{
+  echo 'config current-context'
+  for lab in core applicationsets tracking notifications image-updater helm impersonation; do
+    echo "apply --dry-run=server -f $work/profile/$lab.yaml"
+    echo "apply -f $work/profile/$lab.yaml"
+  done
+} > "$work/expected-all"
+cmp "$work/expected-all" "$DEMO_TEST_LOG"
+# A failure midway through the batch must prevent all later applies.
+: > "$DEMO_TEST_LOG"
+if DEMO_TEST_FAIL_LAB=tracking bash scripts/demo.sh all --output "$work/profile"; then exit 1; fi
+head -n 6 "$work/expected-all" > "$work/expected-failure"
+cmp "$work/expected-failure" "$DEMO_TEST_LOG"
+# Missing inputs fail before the first apply, even when an earlier lab exists.
+mkdir "$work/incomplete"
+cp "$work/profile/settings.json" "$work/profile/core.yaml" "$work/incomplete/"
+: > "$DEMO_TEST_LOG"
+if bash scripts/demo.sh all --output "$work/incomplete"; then exit 1; fi
+[[ $(wc -l < "$DEMO_TEST_LOG") == 1 ]]
 unset KUBECTL DEMO_TEST_LOG
 # Reject a second OpenShift instance before applying its CR or core resources.
 cat > "$work/conflicting-cli" <<'BASH'

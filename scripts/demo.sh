@@ -3,7 +3,9 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 usage() {
-  echo 'Usage: bash scripts/demo.sh list|check LAB|apply LAB|status [--output DIR]'
+  echo 'Usage: bash scripts/demo.sh list|check LAB|apply LAB|all|status [--output DIR]'
+  echo 'all applies core and labs without Git writes; run setup.sh first.'
+  echo 'Excludes integrity, hydrator, and promoter. Requires the Image Updater controller.'
 }
 action=${1:-help}
 (($# == 0)) || shift
@@ -25,7 +27,7 @@ case "$action" in
   list)
     for file in "$root"/labs/*.yaml; do name=${file##*/}; echo "${name%.yaml}"; done
     exit 0;;
-  check|apply|status) ;;
+  check|apply|all|status) ;;
   *) usage >&2; exit 1;;
 esac
 platform=$(jq -er '.platform | select(. == "openshift" or . == "kubernetes")' "$output/settings.json")
@@ -40,7 +42,21 @@ if [[ "$action" == status ]]; then
   "$cli" get applications,applicationsets -n demo-team -l demo.gitops/part-of=argocd-gitops-demo
   "$cli" get applications,appprojects -n "$ns" -l demo.gitops/part-of=argocd-gitops-demo
 else
-  [[ -f "$output/$lab.yaml" ]] || { echo "Render $lab first." >&2; exit 1; }
-  "$cli" apply --dry-run=server -f "$output/$lab.yaml"
-  if [[ "$action" == apply ]]; then "$cli" apply -f "$output/$lab.yaml"; fi
+  labs=("$lab")
+  if [[ "$action" == all ]]; then
+    labs=(core applicationsets tracking notifications image-updater helm impersonation)
+    echo 'Applying labs without Git writes. Skipping integrity, hydrator, and promoter.'
+  fi
+  # Check every input before changing the cluster.
+  for lab in "${labs[@]}"; do
+    [[ -f "$output/$lab.yaml" ]] || { echo "Render $lab first." >&2; exit 1; }
+  done
+  for lab in "${labs[@]}"; do
+    echo "Checking $lab"
+    "$cli" apply --dry-run=server -f "$output/$lab.yaml"
+    if [[ "$action" == apply || "$action" == all ]]; then
+      echo "Applying $lab"
+      "$cli" apply -f "$output/$lab.yaml"
+    fi
+  done
 fi

@@ -7,7 +7,7 @@ Run commands from the repository root. The [installation guide](../docs/install.
 | [cleanup.sh](cleanup.sh) | Previews or deletes demo resources and restores saved OpenShift instance settings. Use `--yes` to execute. |
 | [setup.sh](setup.sh) | Checks tools, renders settings, installs GitOps on OpenShift if needed, and runs the base installer. Prints UI/login commands. |
 | [render.sh](render.sh) | Configures ten lab bundles and platform settings consistently, including repository, revision, namespace, service accounts, GitHub IDs, and signing key. Runs locally. |
-| [demo.sh](demo.sh) | Lists labs, checks or applies a selected lab with server validation, and shows Application status. Chooses the cluster CLI from rendered settings. |
+| [demo.sh](demo.sh) | Lists labs, checks or applies a selected lab, applies labs without Git writes with `all`, and shows Application status. Chooses the cluster CLI from rendered settings. |
 | [install.sh](install.sh) | Handles the different OpenShift and upstream installation sequences, including API checks, default-instance configuration, scoped sync identities, readiness checks, configuration patches, and controller restarts. |
 | [configure-github.sh](configure-github.sh) | Creates three related Secrets using rendered settings and a local private-key file. Avoids repeating credential setup. |
 | [validate.sh](validate.sh) | Checks generated custom resources against pinned schemas and catches duplicate resources and unknown fields locally. |
@@ -27,10 +27,13 @@ Use `bash scripts/render.sh --help` for configuration flags. Each run starts wit
 
 ```bash
 bash scripts/render.sh --config demo.local.yaml
+bash scripts/demo.sh all
 bash scripts/demo.sh check applicationsets
 bash scripts/demo.sh apply applicationsets
 bash scripts/demo.sh status
 ```
+
+After setup, `all` applies core, applicationsets, tracking, notifications, image-updater, helm, and impersonation in that order, with a server dry-run before each apply. It stops on the first error. Image Updater requires its controller and registry access and uses Argo CD write-back. Integrity is excluded because its walkthrough requires pushing signed commits; Hydrator and Promoter require Git write credentials. The command deploys resources; manual syncs and walkthrough experiments remain presenter steps.
 
 `--output DIR` selects a different folder for render, validate, and demo. Use that folder in apply commands, as the installer's second argument, and as the GitHub helper's first argument. Switching platforms in an existing output directory is rejected to avoid mixing installation files; use separate directories. `KUBECTL` overrides the cluster CLI executable for install, credentials, and demo commands.
 

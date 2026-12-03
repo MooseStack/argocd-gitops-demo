@@ -23,10 +23,16 @@ Push application changes to your fork before demonstrating them: Argo CD reads G
 ## Run the demo
 
 ```bash
+bash scripts/demo.sh all
+# Or apply one lab:
 bash scripts/demo.sh apply applicationsets
 bash scripts/demo.sh status
 bash scripts/demo.sh list
 ```
+
+After setup, `all` applies core, ApplicationSets, tracking, notifications, Image Updater, Helm, and impersonation in order. It validates each bundle on the server before applying and stops on the first error. Use `--output DIR` for a custom render directory. Image Updater requires its controller and registry access; it uses Argo CD write-back without Git write credentials (see [installation](docs/install.md)).
+
+`all` skips source integrity (requires a signing key and pushing signed commits), Hydrator, and Promoter (require Git write credentials). It deploys lab resources; follow the walkthrough for observations, manual syncs, and failure experiments.
 
 Follow the [walkthrough](docs/walkthrough.md) for each lab. Hydration and promotion need [GitHub credentials](docs/install.md#optional-github-credentials-for-hydration-and-promotion); source integrity needs a signing key. The walkthrough also uses the Argo CD CLI.
 
