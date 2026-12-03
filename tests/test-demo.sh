@@ -123,7 +123,7 @@ chmod +x "$work/conflicting-cli"
 : > "$work/conflicting-commands"
 if KUBECTL="$work/conflicting-cli" DEMO_TEST_LOG="$work/conflicting-commands" bash scripts/install.sh openshift "$work/openshift"; then exit 1; fi
 if grep -q 'apply -f .*yaml' "$work/conflicting-commands"; then exit 1; fi
-# Existing default instances are patched with spec only, preserving OAuth/RBAC.
+# Existing default instances are patched with spec only, preserving OAuth.
 cat > "$work/default-cli" <<'BASH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
@@ -141,7 +141,9 @@ BASH
 chmod +x "$work/default-cli"
 KUBECTL="$work/default-cli" DEMO_TEST_LOG="$work/default-commands" DEMO_TEST_PATCH="$work/default-patch.json" \
   bash scripts/install.sh openshift "$work/openshift-defaults"
-jq -e 'keys == ["spec"] and .spec.imageUpdater.enabled == true and (.spec | has("sso") or has("rbac") | not)' "$work/default-patch.json" >/dev/null
+jq -e 'keys == ["spec"] and .spec.imageUpdater.enabled == true and (.spec | has("sso") | not) and
+  (.spec.rbac.policy | contains("g, admin, role:admin") and contains("g, cluster-admin, role:admin")) and
+  .spec.rbac.scopes == "[groups, preferred_username]"' "$work/default-patch.json" >/dev/null
 if grep -q 'apply -f .*install/argocd.yaml' "$work/default-commands"; then exit 1; fi
 cat <<'YAML' | bash scripts/namespace-install.sh tenant-argocd | jq -e '
   .items[0].subjects[0].namespace == "tenant-argocd" and (.items[0].subjects[1] | has("namespace") | not) and

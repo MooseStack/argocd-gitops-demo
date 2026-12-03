@@ -47,7 +47,7 @@ elif [[ "$platform" == openshift ]]; then
         jq -e '{apiVersion,kind,metadata:{name:.metadata.name,namespace:.metadata.namespace,uid:.metadata.uid},spec} | select(.spec != null and .metadata.uid != null)' > "$output/.cleanup/argocd-before.json.tmp"
       mv "$output/.cleanup/argocd-before.json.tmp" "$output/.cleanup/argocd-before.json"
     fi
-    # Patch only demo settings; preserve default-instance OAuth, RBAC and resource limits.
+    # Patch only demo settings; preserve default-instance OAuth and resource limits.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     bash scripts/yaml.sh json < "$output/install/argocd.yaml" | jq '.[0] | {spec:.spec}' > "$work/argocd-patch.json"
