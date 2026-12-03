@@ -1,4 +1,4 @@
-apiVersion: argoproj.io/v1alpha1
+oc get applicationsets,applications -n demo-team -wapiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
   name: demo-environments

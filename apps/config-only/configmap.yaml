@@ -3,5 +3,5 @@ kind: ConfigMap
 metadata:
   name: demo-settings
 data:
-  message: Change this value to demonstrate Git reconciliation
-  version: v1
+  message: Change this value to demonstrate Git reconciliation v2
+  version: v2
