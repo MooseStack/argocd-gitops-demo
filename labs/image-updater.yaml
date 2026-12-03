@@ -1,0 +1,45 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-images
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  project: demo
+  source:
+    repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+    targetRevision: main
+    path: apps/argocd-gitops-demo
+    helm:
+      releaseName: demo-images
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: demo-images
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  namespace: argocd
+  writeBackConfig:
+    method: argocd
+  applicationRefs:
+  - namePattern: demo-images
+    images:
+    - alias: web
+      imageName: docker.io/nginxinc/nginx-unprivileged:~1.27
+      commonUpdateSettings:
+        updateStrategy: semver
+      manifestTargets:
+        helm:
+          name: image.repository
+          tag: image.tag

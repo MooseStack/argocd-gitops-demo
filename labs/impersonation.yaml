@@ -1,0 +1,122 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-syncer
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-isolation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-configmap-writer
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-isolation
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-configmap-writer
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-isolation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-configmap-writer
+subjects:
+- kind: ServiceAccount
+  name: demo-syncer
+  namespace: demo-isolation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-impersonator
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-isolation
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - serviceaccounts
+  resourceNames:
+  - demo-syncer
+  verbs:
+  - impersonate
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-impersonator
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-isolation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo-isolation
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  sourceRepos:
+  - https://github.com/MooseStack/argocd-gitops-demo.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: demo-isolation
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: ''
+    kind: ConfigMap
+  - group: ''
+    kind: Service
+  - group: apps
+    kind: Deployment
+  - group: ''
+    kind: ServiceAccount
+  destinationServiceAccounts:
+  - server: https://kubernetes.default.svc
+    namespace: demo-isolation
+    defaultServiceAccount: demo-syncer
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-isolation
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  project: demo-isolation
+  source:
+    repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+    targetRevision: main
+    path: apps/config-only
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-isolation

@@ -1,0 +1,7 @@
+data:
+  application.namespaces: demo-team
+  applicationsetcontroller.namespaces: demo-team
+  applicationsetcontroller.enable.progressive.syncs: 'true'
+  applicationsetcontroller.enable.scm.providers: 'false'
+  applicationsetcontroller.enable.tokenref.strict.mode: 'true'
+  notificationscontroller.selfservice.enabled: 'true'

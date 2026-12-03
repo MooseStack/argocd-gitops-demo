@@ -1,0 +1,128 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+data:
+  service.webhook.local-sink: "url: http://demo-notification-sink.demo-team.svc:8080\n\
+    headers:\n  - name: Content-Type\n    value: application/json\n"
+  template.demo-sync: "webhook:\n  local-sink:\n    method: POST\n    path: /events\n\
+    \    body: |\n      {\"application\":\"{{.app.metadata.name}}\",\"phase\":\"{{.app.status.operationState.phase}}\"\
+    ,\"revision\":\"{{.app.status.sync.revision}}\"}\n"
+  trigger.on-demo-sync: "- when: app.status.operationState != nil and app.status.operationState.phase\
+    \ in ['Succeeded']\n  oncePer: app.status.operationState.finishedAt\n  send: [demo-sync]\n"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argocd-notifications-secret
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+type: Opaque
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-notification-sink
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+data:
+  default.conf: 'log_format events escape=json ''{"method":"$request_method","body":"$request_body"}'';
+
+    server { listen 8080; access_log /dev/stdout events; location /events {
+
+    proxy_pass http://127.0.0.1:8081; } }
+
+    server { listen 8081; location / { return 200 "accepted\n"; } }
+
+    '
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-notification-sink
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo-notification-sink
+  template:
+    metadata:
+      labels:
+        app: demo-notification-sink
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: sink
+        image: docker.io/nginxinc/nginx-unprivileged:1.27.5
+        ports:
+        - containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 10m
+            memory: 24Mi
+          limits:
+            memory: 64Mi
+            cpu: 100m
+        volumeMounts:
+        - name: conf
+          mountPath: /etc/nginx/conf.d
+      volumes:
+      - name: conf
+        configMap:
+          name: demo-notification-sink
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-notification-sink
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+spec:
+  selector:
+    app: demo-notification-sink
+  ports:
+  - port: 8080
+    targetPort: 8080
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-notifications
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+  annotations:
+    notifications.argoproj.io/subscribe.on-demo-sync.local-sink: ''
+spec:
+  project: demo
+  source:
+    repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+    targetRevision: main
+    path: apps/argocd-gitops-demo
+    helm:
+      releaseName: demo-notifications
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

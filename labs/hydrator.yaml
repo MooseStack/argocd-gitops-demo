@@ -1,0 +1,95 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-hydrated-dev
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    demo.gitops/promotion: argocd-gitops-demo
+  namespace: argocd
+spec:
+  project: demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+  sourceHydrator:
+    drySource:
+      repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+      targetRevision: main
+      path: apps/argocd-gitops-demo
+      helm:
+        releaseName: demo-hydrated-dev
+        valuesObject:
+          environment: dev
+    syncSource:
+      targetBranch: environment/dev
+      path: rendered/argocd-gitops-demo
+    hydrateTo:
+      targetBranch: environment/dev-next
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-hydrated-stage
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    demo.gitops/promotion: argocd-gitops-demo
+  namespace: argocd
+spec:
+  project: demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-stage
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+  sourceHydrator:
+    drySource:
+      repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+      targetRevision: main
+      path: apps/argocd-gitops-demo
+      helm:
+        releaseName: demo-hydrated-stage
+        valuesObject:
+          environment: stage
+    syncSource:
+      targetBranch: environment/stage
+      path: rendered/argocd-gitops-demo
+    hydrateTo:
+      targetBranch: environment/stage-next
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-hydrated-prod
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    demo.gitops/promotion: argocd-gitops-demo
+  namespace: argocd
+spec:
+  project: demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+  sourceHydrator:
+    drySource:
+      repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+      targetRevision: main
+      path: apps/argocd-gitops-demo
+      helm:
+        releaseName: demo-hydrated-prod
+        valuesObject:
+          environment: prod
+    syncSource:
+      targetBranch: environment/prod
+      path: rendered/argocd-gitops-demo
+    hydrateTo:
+      targetBranch: environment/prod-next

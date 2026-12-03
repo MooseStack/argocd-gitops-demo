@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-page
+data:
+  index.html: |
+    <!doctype html>
+    <html><head><title>GitOps argocd-gitops-demo</title></head><body>
+    <h1>{{ .Values.message | html }}</h1>
+    <p>Environment: {{ .Values.environment | html }}</p>
+    <p>Release: {{ .Release.Name | html }}</p>
+    <p>Image: {{ .Values.image.tag | html }}</p>
+    </body></html>

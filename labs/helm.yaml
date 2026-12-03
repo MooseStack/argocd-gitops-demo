@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-helm
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  project: demo
+  source:
+    repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+    targetRevision: main
+    path: apps/argocd-gitops-demo
+    helm:
+      releaseName: demo-helm
+      valueFiles:
+      - env/*.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

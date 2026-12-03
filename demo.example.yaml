@@ -1,0 +1,11 @@
+# Copy to demo.local.yaml and set your fork. CLI flags override these values.
+platform: openshift
+repo_url: https://github.com/moosestack/argocd-gitops-demo.git
+revision: main
+# Namespace defaults to openshift-gitops on OpenShift, argocd on Kubernetes.
+# namespace: custom-namespace
+instance: argocd-gitops-demo
+# Optional labs; keep private keys in .demo-secrets/, never in this file.
+# gpg_key_id: "0123456789ABCDEF"
+# github_app_id: 123456
+# github_installation_id: 789012

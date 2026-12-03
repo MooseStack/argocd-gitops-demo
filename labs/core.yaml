@@ -1,0 +1,211 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-team
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-dev
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-stage
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-prod
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-isolation
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-verified
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  sourceRepos:
+  - https://github.com/MooseStack/argocd-gitops-demo.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: demo-dev
+  - server: https://kubernetes.default.svc
+    namespace: demo-stage
+  - server: https://kubernetes.default.svc
+    namespace: demo-prod
+  - server: https://kubernetes.default.svc
+    namespace: demo-isolation
+  - server: https://kubernetes.default.svc
+    namespace: demo-verified
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: ''
+    kind: ConfigMap
+  - group: ''
+    kind: Service
+  - group: apps
+    kind: Deployment
+  - group: ''
+    kind: ServiceAccount
+  sourceNamespaces:
+  - demo-team
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-tenant-resources
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+rules:
+- apiGroups:
+  - argoproj.io
+  resources:
+  - applications
+  - applications/status
+  - applications/finalizers
+  - applicationsets
+  - applicationsets/status
+  - applicationsets/finalizers
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-tenant-resources
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-tenant-resources
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-applicationset-controller
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-server
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-notifications-controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-dev
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-stage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-verified
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller

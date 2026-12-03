@@ -1,0 +1,4 @@
+data:
+  application.resourceTrackingMethod: annotation
+  application.sync.impersonation.enabled: 'true'
+  exec.enabled: 'true'

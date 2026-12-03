@@ -1,0 +1,49 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo-verified
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  sourceRepos:
+  - https://github.com/MooseStack/argocd-gitops-demo.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: demo-verified
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: ''
+    kind: ConfigMap
+  - group: ''
+    kind: Service
+  - group: apps
+    kind: Deployment
+  - group: ''
+    kind: ServiceAccount
+  sourceIntegrity:
+    git:
+      policies:
+      - repos:
+        - url: https://github.com/MooseStack/argocd-gitops-demo.git
+        gpg:
+          mode: head
+          keys:
+          - CHANGE_ME
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-verified
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  project: demo-verified
+  source:
+    repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+    targetRevision: demo-signed
+    path: apps/config-only
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-verified

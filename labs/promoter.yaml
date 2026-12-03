@@ -1,0 +1,63 @@
+apiVersion: promoter.argoproj.io/v1alpha1
+kind: ScmProvider
+metadata:
+  name: demo-github
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  secretRef:
+    name: demo-promoter-github
+  github:
+    appID: 0
+    installationID: 0
+---
+apiVersion: promoter.argoproj.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: demo-argocd-gitops-demo
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  github:
+    owner: MooseStack
+    name: argocd-gitops-demo
+  scmProviderRef:
+    name: demo-github
+    kind: ScmProvider
+---
+apiVersion: promoter.argoproj.io/v1alpha1
+kind: PromotionStrategy
+metadata:
+  name: demo-argocd-gitops-demo
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  gitRepositoryRef:
+    name: demo-argocd-gitops-demo
+  activeCommitStatuses:
+  - key: argocd-health
+  environments:
+  - branch: environment/dev
+    autoMerge: true
+  - branch: environment/stage
+    autoMerge: true
+  - branch: environment/prod
+    autoMerge: false
+---
+apiVersion: promoter.argoproj.io/v1alpha1
+kind: ArgoCDCommitStatus
+metadata:
+  name: demo-argocd-gitops-demo
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: argocd
+spec:
+  key: argocd-health
+  promotionStrategyRef:
+    name: demo-argocd-gitops-demo
+  applicationSelector:
+    matchLabels:
+      demo.gitops/promotion: argocd-gitops-demo

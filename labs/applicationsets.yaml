@@ -1,0 +1,58 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: demo-environments
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-team
+spec:
+  goTemplate: true
+  goTemplateOptions:
+  - missingkey=error
+  generators:
+  - list:
+      elements:
+      - env: dev
+      - env: stage
+      - env: prod
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+      - matchExpressions:
+        - key: demo.gitops/environment
+          operator: In
+          values:
+          - dev
+        maxUpdate: 1
+      - matchExpressions:
+        - key: demo.gitops/environment
+          operator: In
+          values:
+          - stage
+        maxUpdate: 1
+      - matchExpressions:
+        - key: demo.gitops/environment
+          operator: In
+          values:
+          - prod
+        maxUpdate: 1
+  template:
+    metadata:
+      name: demo-{{ .env }}
+      labels:
+        demo.gitops/environment: '{{ .env }}'
+        demo.gitops/part-of: argocd-gitops-demo
+    spec:
+      project: demo
+      source:
+        repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+        targetRevision: main
+        path: apps/argocd-gitops-demo
+        helm:
+          releaseName: demo-{{ .env }}
+          valuesObject:
+            environment: '{{ .env }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: demo-{{ .env }}

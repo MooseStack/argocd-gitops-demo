@@ -1,0 +1,12 @@
+spec:
+  promoter:
+    enabled: true
+    apiserver:
+      enabled: true
+      tls:
+        caSecretKey: tls.key
+        caSecretName: argocd-gitops-demo-promoter-apiserver-tls
+        certSecretName: argocd-gitops-demo-promoter-apiserver-tls
+    argoCDUIExtensionEnabled: true
+    webhook:
+      enabled: true
