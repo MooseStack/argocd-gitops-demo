@@ -30,6 +30,10 @@ spec:
           mode: head
           keys:
           - CHANGE_ME
+  destinationServiceAccounts:
+  - server: https://kubernetes.default.svc
+    namespace: demo-verified
+    defaultServiceAccount: demo-deployer
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

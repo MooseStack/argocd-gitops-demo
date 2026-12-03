@@ -4,11 +4,17 @@ Run commands from the repository root. The [installation guide](../docs/install.
 
 | Script | Why it exists |
 | --- | --- |
+| [cleanup.sh](cleanup.sh) | Previews or deletes demo resources and restores saved OpenShift instance settings. Use `--yes` to execute. |
+| [setup.sh](setup.sh) | Checks tools, renders settings, installs GitOps on OpenShift if needed, and runs the base installer. Prints UI/login commands. |
 | [render.sh](render.sh) | Configures ten lab bundles and platform settings consistently, including repository, revision, namespace, service accounts, GitHub IDs, and signing key. Runs locally. |
 | [demo.sh](demo.sh) | Lists labs, checks or applies a selected lab with server validation, and shows Application status. Chooses the cluster CLI from rendered settings. |
-| [install.sh](install.sh) | Handles the different OpenShift and upstream installation sequences, including API checks, namespace binding updates, configuration patches, and controller restarts. |
+| [install.sh](install.sh) | Handles the different OpenShift and upstream installation sequences, including API checks, default-instance configuration, scoped sync identities, readiness checks, configuration patches, and controller restarts. |
 | [configure-github.sh](configure-github.sh) | Creates three related Secrets using rendered settings and a local private-key file. Avoids repeating credential setup. |
 | [validate.sh](validate.sh) | Checks generated custom resources against pinned schemas and catches duplicate resources and unknown fields locally. |
+
+Start with `bash scripts/setup.sh --config demo.local.yaml`. It accepts the renderer's options, including `--platform kubernetes` and `--output DIR`. With no options, it uses `demo.local.yaml` when present. OpenShift setup reuses the default instance and any existing GitOps Subscription; a new installation selects channel `gitops-1.22`. Kubernetes setup installs the pinned upstream bundle. Use the manual installation guide for an existing Kubernetes installation or a custom OpenShift operator configuration.
+
+For rendering without cluster changes:
 
 ```bash
 bash scripts/render.sh --repo-url "$REPO_URL" --revision "$REVISION"
@@ -37,7 +43,7 @@ These files support the scripts above; they are not extra demo steps:
 - [namespace-install.sh](namespace-install.sh) updates upstream namespaces and ServiceAccount binding subjects together.
 - [schema.jq](schema.jq) converts CRD schemas into strict schemas for validation.
 
-The renderer writes `rendered/settings.json`, one `rendered/<lab>.yaml` per lab, and platform settings under `rendered/install/`. Installation and credential setup also read the settings file.
+The renderer writes `rendered/settings.json`, one `rendered/<lab>.yaml` per lab, and platform settings and optional terminal RBAC under `rendered/install/`. On OpenShift, notification ConfigMaps are converted to the Operator-owned NotificationsConfiguration API. Installation and credential setup also read the settings file.
 
 Local checks: `bash tests/test-demo.sh`. After rendering, run `bash scripts/validate.sh --download` once to cache schemas; later runs can omit `--download`.
 

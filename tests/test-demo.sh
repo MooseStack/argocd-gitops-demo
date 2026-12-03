@@ -13,9 +13,10 @@ for platform in kubernetes openshift; do
   jq -e --arg ns "$expected_ns" '.namespace == $ns' "$defaults/settings.json" >/dev/null
   read_yaml "$defaults/tracking.yaml" | jq -e --arg ns "$expected_ns" '.[0].metadata.namespace == $ns' >/dev/null
   read_yaml "$defaults/core.yaml" | jq -e --arg ns "$expected_ns" '
-    all(.[]; if .kind == "RoleBinding" then all(.subjects[]; .namespace == $ns) else true end)' >/dev/null
+    all(.[]; if .kind == "RoleBinding" then all(.subjects[]; .name == "demo-deployer" or .namespace == $ns) else true end)' >/dev/null
   if [[ "$platform" == openshift ]]; then
-    read_yaml "$defaults/install/argocd.yaml" | jq -e '.[0].metadata.namespace == "openshift-gitops"' >/dev/null
+    jq -e '.instance == "openshift-gitops"' "$defaults/settings.json" >/dev/null
+    read_yaml "$defaults/install/argocd.yaml" | jq -e '.[0].metadata.namespace == "openshift-gitops" and .[0].metadata.name == "openshift-gitops"' >/dev/null
   fi
   out=$work/$platform
   repo='https://github.com/example/demo.git?quote="yes"&x=1'
@@ -39,7 +40,21 @@ for platform in kubernetes openshift; do
       if .metadata.name == "demo-team" or $platform == "kubernetes" then
         (.metadata.labels | has("argocd.argoproj.io/managed-by") | not)
       else .metadata.labels["argocd.argoproj.io/managed-by"] == "custom-argocd" end
-    elif .kind == "RoleBinding" then all(.subjects[]; .namespace == "custom-argocd") else true end)' >/dev/null
+    elif .kind == "RoleBinding" then all(.subjects[]; .name == "demo-deployer" or .namespace == "custom-argocd") else true end)' >/dev/null
+  read_yaml "$out/core.yaml" | jq -e '
+    . as $resources |
+    [.[] | select(.kind == "AppProject") | .spec.destinationServiceAccounts[]] as $mappings |
+    ($mappings | length) == 4 and all($mappings[];
+      . as $mapping | any($resources[];
+        .kind == "ServiceAccount" and .metadata.name == $mapping.defaultServiceAccount and .metadata.namespace == $mapping.namespace))' >/dev/null
+  if [[ "$platform" == openshift ]]; then
+    read_yaml "$out/notifications.yaml" | jq -e '
+      any(.[]; .kind == "NotificationsConfiguration" and .metadata.name == "default-notifications-configuration" and
+        .spec.services["service.webhook.local-sink"] != null and .spec.triggers["trigger.on-demo-sync"] != null) and
+      all(.[]; .kind != "ConfigMap" or .metadata.name != "argocd-notifications-cm")' >/dev/null
+  else
+    read_yaml "$out/notifications.yaml" | jq -e 'any(.[]; .kind == "ConfigMap" and .metadata.name == "argocd-notifications-cm")' >/dev/null
+  fi
   read_yaml "$out/applicationsets.yaml" | jq -e --arg repo "$repo" '
     .[0].spec | (.strategy.rollingSync.steps | length) == 3 and .template.spec.source.path == "apps/argocd-gitops-demo" and
     (.template.spec | has("syncPolicy") | not) and .template.metadata.name == "demo-{{ .env }}" and
@@ -96,6 +111,38 @@ if DEMO_TEST_FAIL=1 bash scripts/demo.sh apply tracking --output "$work/profile"
 [[ $(wc -l < "$DEMO_TEST_LOG") == 2 ]]
 if bash scripts/demo.sh apply ../tracking --output "$work/profile"; then exit 1; fi
 unset KUBECTL DEMO_TEST_LOG
+# Reject a second OpenShift instance before applying its CR or core resources.
+cat > "$work/conflicting-cli" <<'BASH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
+if [[ "$1 $2" == 'get argocd' ]]; then
+  echo '{"items":[{"metadata":{"name":"another-instance"}}]}'
+fi
+BASH
+chmod +x "$work/conflicting-cli"
+: > "$work/conflicting-commands"
+if KUBECTL="$work/conflicting-cli" DEMO_TEST_LOG="$work/conflicting-commands" bash scripts/install.sh openshift "$work/openshift"; then exit 1; fi
+if grep -q 'apply -f .*yaml' "$work/conflicting-commands"; then exit 1; fi
+# Existing default instances are patched with spec only, preserving OAuth/RBAC.
+cat > "$work/default-cli" <<'BASH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
+if [[ "$1 $2 $3" == 'get argocd -n' ]]; then
+  echo '{"items":[{"metadata":{"name":"openshift-gitops"}}]}'
+elif [[ "$1 $2" == 'get argocd' ]]; then
+  echo '{"apiVersion":"argoproj.io/v1beta1","kind":"ArgoCD","metadata":{"name":"openshift-gitops","namespace":"openshift-gitops","uid":"default-test"},"spec":{"sso":{"provider":"dex"}}}'
+elif [[ "$1 $2" == 'patch argocd' ]]; then
+  while (($#)); do
+    if [[ "$1" == --patch-file ]]; then cp "$2" "$DEMO_TEST_PATCH"; break; fi
+    shift
+  done
+fi
+BASH
+chmod +x "$work/default-cli"
+KUBECTL="$work/default-cli" DEMO_TEST_LOG="$work/default-commands" DEMO_TEST_PATCH="$work/default-patch.json" \
+  bash scripts/install.sh openshift "$work/openshift-defaults"
+jq -e 'keys == ["spec"] and .spec.imageUpdater.enabled == true and (.spec | has("sso") or has("rbac") | not)' "$work/default-patch.json" >/dev/null
+if grep -q 'apply -f .*install/argocd.yaml' "$work/default-commands"; then exit 1; fi
 cat <<'YAML' | bash scripts/namespace-install.sh tenant-argocd | jq -e '
   .items[0].subjects[0].namespace == "tenant-argocd" and (.items[0].subjects[1] | has("namespace") | not) and
   .items[1].metadata.namespace == "tenant-argocd" and .items[1].data["argocd.namespace"] == "tenant-argocd"' >/dev/null

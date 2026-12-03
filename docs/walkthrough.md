@@ -72,7 +72,7 @@ argocd app wait demo-team/demo-notifications --sync --health --timeout 180
 oc logs -n demo-team deployment/demo-notification-sink --tail=30
 ```
 
-**Expected:** an HTTP POST log contains the Application name, `Succeeded`, and the synced revision. The notification ConfigMap, Secret, Application, and webhook receiver are all in `demo-team`. No Slack/email account is required. The receiver is a real HTTP sink, not a simulated notification.
+**Expected:** an HTTP POST log contains the Application name, `Succeeded`, and the synced revision. The notification settings, Secret, Application, and webhook receiver are all in `demo-team`. On OpenShift, rendering uses `NotificationsConfiguration/default-notifications-configuration`; the Operator generates the tenant ConfigMap from this CR. On Kubernetes, the bundle configures the ConfigMap directly. No Slack/email account is required. The receiver is a real HTTP sink, not a simulated notification.
 
 If the initial notification arrived before the receiver was ready, make a new sync operation:
 
@@ -96,7 +96,7 @@ oc get application demo-images -n "$ARGOCD_NAMESPACE" -o yaml
 oc get deployment demo-images -n demo-dev -w
 ```
 
-**Expected:** the chart initially uses `1.27.0`. The semver policy `~1.27` selects a newer available numeric 1.27.x image tag and writes Helm parameters into the Application. After polling and automatic sync, inspect the Deployment image and Application parameters. This demonstrates the default `argocd` write-back method without needing a CI system or Git write permissions.
+**Expected:** the chart initially uses `1.27.0`. The semver policy `~1.27` selects a newer available numeric 1.27.x image tag and writes Helm parameters into the Application. After polling and automatic sync, inspect the Deployment image and Application parameters. `forceUpdate: true` allows discovery even when the Application status has no image summary, as observed with the OpenShift GitOps 1.22.5 build. This demonstrates the default `argocd` write-back method without needing a CI system or Git write permissions.
 
 ```bash
 oc get application demo-images -n "$ARGOCD_NAMESPACE" -o jsonpath='{.spec.source.helm.parameters}'
@@ -285,10 +285,12 @@ oc patch argocd "$ARGOCD_INSTANCE" -n "$ARGOCD_NAMESPACE" --type merge \
 oc annotate service "$ARGOCD_INSTANCE-promoter-apiserver" -n "$ARGOCD_NAMESPACE" \
   service.beta.openshift.io/serving-cert-secret-name="$ARGOCD_INSTANCE-promoter-apiserver-tls" --overwrite
 oc get secret "$ARGOCD_INSTANCE-promoter-apiserver-tls" -n "$ARGOCD_NAMESPACE"
+oc annotate argocd "$ARGOCD_INSTANCE" -n "$ARGOCD_NAMESPACE" demo.gitops/reconcile=promoter-tls-ready --overwrite
+oc wait apiservice/v1alpha1.view.promoter.argoproj.io --for=condition=Available --timeout=180s
 oc get pods -n "$ARGOCD_NAMESPACE"
 ```
 
-The API server may wait for its certificate Secret during this sequence. The rendered patch follows the 1.22 article's certificate fields. Verify your installed schema and APIService health; the headless Kubernetes path avoids the dashboard certificate requirement.
+The API server may wait for its certificate Secret during this sequence. The rendered patch uses `tls.crt`, the public serving certificate, for APIService trust. Never use the private `tls.key` as a CA bundle. Verify your installed schema and APIService health; the headless Kubernetes path avoids the dashboard certificate requirement.
 
 Re-render with your GitHub App/installation IDs and all previous options, then:
 
@@ -326,7 +328,7 @@ oc patch argocd "$ARGOCD_INSTANCE" -n "$ARGOCD_NAMESPACE" --type merge \
   --patch-file rendered/install/web-terminal.yaml
 ```
 
-The feature also requires Kubernetes `pods/exec` permission and Argo CD `exec, create` permission. The presenter admin account has Argo CD access, but verify the Kubernetes identity for your installation. The [terminal RBAC example](../install/optional/terminal-rbac.yaml) grants only demo-dev exec access; replace its namespace/account subjects using the actual Argo CD controller and server service accounts before applying. Open the `demo-tracking` pod in the Argo CD resource tree, select Terminal, run `id` and `cat /usr/share/nginx/html/index.html`, then exit. On 3.5 projects using impersonation, the mapped account also needs the relevant permissions; use the ordinary `demo` project for this terminal exercise.
+The feature also requires Kubernetes `pods/exec` permission and Argo CD `exec, create` permission. The presenter admin account has Argo CD access, but verify the Kubernetes identity for your installation. The renderer configures the [terminal RBAC example](../install/optional/terminal-rbac.yaml) for your platform and namespace. Apply it with `oc apply -f rendered/install/terminal-rbac.yaml`; it grants only demo-dev exec access. Open the `demo-tracking` pod in the Argo CD resource tree, select Terminal, run `id` and `cat /usr/share/nginx/html/index.html`, then exit. On 3.5 projects using impersonation, the mapped account also needs the relevant permissions; use the ordinary `demo` project for this terminal exercise.
 
 **Declarative webhook secret:** save a random webhook token into `.demo-secrets/webhook-token` with owner-only permissions, then:
 

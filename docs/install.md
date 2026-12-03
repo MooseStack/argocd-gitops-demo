@@ -2,6 +2,14 @@
 
 Run commands from the repository root. Choose **OpenShift** for the main demo path or **Kubernetes** for an upstream installation.
 
+For automated setup, edit `demo.local.yaml` from [the example](../demo.example.yaml), then run:
+
+```bash
+bash scripts/setup.sh --config demo.local.yaml
+```
+
+This renders settings, installs the OpenShift Operator if needed, configures Argo CD, and applies the shared core lab. Continue with the [walkthrough](walkthrough.md). For manual setup or an existing installation, follow the steps below.
+
 1. [Check prerequisites and set your variables](#1-check-prerequisites-and-set-your-variables).
 2. Install using [OpenShift](#2a-openshift) **or** [Kubernetes](#2b-kubernetes).
 3. [Check the installation](#3-check-the-installation), then start the [walkthrough](walkthrough.md).
@@ -18,7 +26,7 @@ Install Git, Helm, jq, curl, and `oc`. Use Bash 4+ for the shell helpers. GitHub
 ```bash
 export REPO_URL=https://github.com/moosestack/argocd-gitops-demo.git
 export REVISION=main
-export ARGOCD_INSTANCE=argocd-gitops-demo
+export ARGOCD_INSTANCE=openshift-gitops
 ```
 
 Commit and push this repository's application sources in [apps/](../apps) to the selected revision before deploying. `rendered/` is local configuration, not an Argo CD source. Re-rendering rewrites the known generated files, so make durable changes in the [lab manifests](../labs) and [installation settings](../install), shell helpers, or render arguments. Use separate `--output` directories for different platforms.
@@ -39,7 +47,7 @@ oc get csv -n openshift-operators -w
 
 Wait for the GitOps CSV to report `Succeeded`. For an existing installation, select the 1.22 channel using its existing Subscription instead of creating a duplicate. The catalog determines the available patch version.
 
-The demo instance must be **cluster-scoped** for Applications/ApplicationSets/notifications in other namespaces. The supplied Subscription sets `spec.config.env` → `ARGOCD_CLUSTER_CONFIG_NAMESPACES` to `openshift-gitops`, the OpenShift default namespace. For an existing Subscription, ensure this namespace is included while preserving the existing namespaces and other environment entries (`oc edit subscription openshift-gitops-operator -n openshift-operators`). If choosing a custom namespace, add it before creating the instance. Wait for the Operator Deployment to roll out with any configuration changes.
+The default instance must be **cluster-scoped** for Applications/ApplicationSets/notifications in other namespaces. The supplied Subscription sets `spec.config.env` → `ARGOCD_CLUSTER_CONFIG_NAMESPACES` to `openshift-gitops`, the namespace of the Operator-created default instance. For an existing Subscription, ensure this namespace is included while preserving the existing namespaces and other environment entries (`oc edit subscription openshift-gitops-operator -n openshift-operators`). If choosing a custom namespace, add it before creating the instance. Wait for the Operator Deployment to roll out with any configuration changes.
 
 ```bash
 export ARGOCD_NAMESPACE=openshift-gitops
@@ -52,7 +60,9 @@ oc get pods -n "$ARGOCD_NAMESPACE" -w
 oc get routes -n "$ARGOCD_NAMESPACE"
 ```
 
-Use the generated server Route for the UI. The helper creates a dedicated demo ArgoCD CR in `openshift-gitops`, ensuring the namespace exists first; its configuration belongs in the CR because the Operator reconciles generated ConfigMaps. The manifest enables the Image Updater, notifications, and Source Hydrator. It does not grant cluster-admin to the demo controller.
+Use the generated server Route for the UI. The reencrypt Route uses the cluster ingress certificate externally and TLS to the Argo CD server. The helper configures the existing `openshift-gitops` ArgoCD CR in `openshift-gitops`; it does not create an additional instance. It merge-patches the demo settings while preserving existing OpenShift OAuth, Argo CD RBAC, and resource settings. Configuration belongs in the CR because the Operator reconciles generated ConfigMaps. The manifest enables the Image Updater, notifications, and Source Hydrator. The helper adds namespace-scoped demo permissions; review existing default-instance permissions before using a shared cluster.
+
+Use one Argo CD instance per namespace. The installer targets the existing default instance, rejects a namespace containing a different instance, and waits for the selected instance to become Available. Run this demo on a disposable cluster: feature settings such as sync impersonation affect every Application managed by that instance.
 
 Verify installed APIs rather than relying only on version labels:
 
@@ -117,7 +127,7 @@ oc get sa -n "$ARGOCD_NAMESPACE"
 oc get appprojects -n "$ARGOCD_NAMESPACE"
 ```
 
-Check that RoleBinding subjects match the service accounts in your distribution. Upstream defaults and OpenShift GitOps naming are generated separately. OpenShift manages workload namespace access through labels; explicit demo RoleBindings also grant the controller `edit` in dev/stage/prod/verified. The isolation namespace deliberately does not get this RoleBinding.
+Check that RoleBinding subjects match the service accounts in your distribution. Upstream defaults and OpenShift GitOps naming are generated separately. OpenShift manages workload namespace access through labels; explicit demo RoleBindings also grant the controller `edit` in dev/stage/prod/verified. The isolation namespace deliberately does not get this RoleBinding. Because sync impersonation is enabled globally, the ordinary demo project maps destinations to a `demo-deployer` account in each workload namespace. These accounts can manage only ConfigMaps, Services, and Deployments; the controller can impersonate each named account. The isolation project instead uses the deliberately limited `demo-syncer` account.
 
 The tenant namespace `demo-team` deliberately has no `argocd.argoproj.io/managed-by` label. The Operator creates its separate `managed-by-cluster-argocd` / ApplicationSet / notifications labels from the source namespace configuration. Mixing the workload `managed-by` label into this tenant namespace prevents those Operator-managed resources from being created.
 

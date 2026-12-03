@@ -12,12 +12,21 @@ def strings($s; $controller; $prefix):
     else . end
   elif type == "object" then
     with_entries(if (.key == "namespace" or .key == "argocd.argoproj.io/managed-by") and
-      (.value == "argocd" or .value == "openshift-gitops") then .value = $s.namespace else . end)
+      (.value == "argocd" or .value == "openshift-gitops" or .value == "gitops-demo") then .value = $s.namespace else . end)
   else . end);
 ($settings[0]) as $s |
 (if $s.platform == "kubernetes" then "argocd" else $s.instance end) as $prefix |
 (if $s.platform == "kubernetes" then "argocd-application-controller" else $s.instance + "-argocd-application-controller" end) as $controller |
 map(strings($s; $controller; $prefix) |
+  if $s.platform == "openshift" and .kind == "ConfigMap" and .metadata.name == "argocd-notifications-cm" then
+    .apiVersion = "argoproj.io/v1alpha1" | .kind = "NotificationsConfiguration" |
+    .metadata.name = "default-notifications-configuration" |
+    .spec = {
+      services: (.data | with_entries(select(.key | startswith("service.")))),
+      templates: (.data | with_entries(select(.key | startswith("template.")))),
+      triggers: (.data | with_entries(select(.key | startswith("trigger."))))
+    } | del(.data)
+  else . end |
   if .kind == "Namespace" and $s.platform == "kubernetes" then del(.metadata.labels["argocd.argoproj.io/managed-by"]) else . end |
   if .kind == "ArgoCD" then .metadata.name = $s.instance else . end |
   if .kind == "ScmProvider" then .spec.github.appID = $s.github_app_id | .spec.github.installationID = $s.github_installation_id else . end |

@@ -1,14 +1,15 @@
 apiVersion: argoproj.io/v1beta1
 kind: ArgoCD
 metadata:
-  name: argocd-gitops-demo
-  labels:
-    demo.gitops/part-of: argocd-gitops-demo
+  name: openshift-gitops
   namespace: openshift-gitops
 spec:
   server:
     route:
       enabled: true
+      tls:
+        termination: reencrypt
+        insecureEdgeTerminationPolicy: Redirect
   resourceTrackingMethod: annotation
   sourceNamespaces:
   - demo-team

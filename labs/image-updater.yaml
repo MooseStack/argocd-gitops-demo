@@ -39,6 +39,7 @@ spec:
       imageName: docker.io/nginxinc/nginx-unprivileged:~1.27
       commonUpdateSettings:
         updateStrategy: semver
+        forceUpdate: true
       manifestTargets:
         helm:
           name: image.repository

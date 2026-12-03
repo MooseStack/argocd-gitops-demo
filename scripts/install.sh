@@ -35,11 +35,36 @@ elif [[ "$platform" == openshift ]]; then
   for field in sourceHydrator imageUpdater applicationSet.sourceNamespaces notifications.sourceNamespaces; do
     "$cli" explain "argocd.spec.$field" --api-version=argoproj.io/v1beta1 >/dev/null
   done
-  "$cli" apply -f "$output/install/argocd.yaml"
-  echo "The Operator is reconciling the demo instance. Check its pods before continuing."
+  instance="$(jq -er .instance "$output/settings.json")"
+  if ! "$cli" get argocd -n "$ns" -o json | jq -e --arg instance "$instance" 'all(.items[]; .metadata.name == $instance)' >/dev/null; then
+    echo "Use a dedicated namespace: another Argo CD instance exists in $ns (shared ConfigMaps would conflict)." >&2
+    exit 1
+  fi
+  if "$cli" get argocd "$instance" -n "$ns" >/dev/null 2>&1; then
+    mkdir -p "$output/.cleanup"
+    if [[ ! -f "$output/.cleanup/argocd-before.json" ]]; then
+      "$cli" get argocd "$instance" -n "$ns" -o json |
+        jq -e '{apiVersion,kind,metadata:{name:.metadata.name,namespace:.metadata.namespace,uid:.metadata.uid},spec} | select(.spec != null and .metadata.uid != null)' > "$output/.cleanup/argocd-before.json.tmp"
+      mv "$output/.cleanup/argocd-before.json.tmp" "$output/.cleanup/argocd-before.json"
+    fi
+    # Patch only demo settings; preserve default-instance OAuth, RBAC and resource limits.
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    bash scripts/yaml.sh json < "$output/install/argocd.yaml" | jq '.[0] | {spec:.spec}' > "$work/argocd-patch.json"
+    "$cli" patch argocd "$instance" -n "$ns" --type merge --patch-file "$work/argocd-patch.json"
+  elif [[ "$instance" == openshift-gitops && "$ns" == openshift-gitops ]]; then
+    echo "Wait for the GitOps Operator to create its default openshift-gitops instance, then rerun installation." >&2
+    exit 1
+  else
+    "$cli" apply -f "$output/install/argocd.yaml"
+  fi
+  echo "The Operator is reconciling the selected instance."
 else
   echo "Usage: $0 kubernetes|openshift [rendered-directory]" >&2
   exit 1
 fi
 "$cli" apply -f "$output/core.yaml"
+if [[ "$platform" == openshift ]]; then
+  "$cli" wait -n "$ns" "argocd/$instance" --for=jsonpath='{.status.phase}'=Available --timeout=300s
+fi
 echo "Core installed. Follow docs/walkthrough.md to run each feature lab."

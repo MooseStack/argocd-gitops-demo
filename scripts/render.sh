@@ -7,7 +7,7 @@ usage() {
 }
 (($#)) || { usage; exit 0; }
 platform=openshift repo_url=https://github.com/MooseStack/argocd-gitops-demo.git revision=main
-namespace='' instance=argocd-gitops-demo gpg_key_id=CHANGE_ME github_app_id=0 github_installation_id=0 output=rendered
+namespace='' instance='' gpg_key_id=CHANGE_ME github_app_id=0 github_installation_id=0 output=rendered
 # Load a plain YAML profile first; explicit flags always take precedence.
 args=("$@")
 config=''
@@ -48,6 +48,9 @@ done
 if [[ -z "$namespace" ]]; then
   if [[ "$platform" == openshift ]]; then namespace=openshift-gitops; else namespace=argocd; fi
 fi
+if [[ -z "$instance" ]]; then
+  if [[ "$platform" == openshift ]]; then instance=openshift-gitops; else instance=argocd; fi
+fi
 for name in "$namespace" "$instance"; do
   [[ ${#name} -le 63 && "$name" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo 'Use valid Kubernetes namespace and instance names' >&2; exit 1; }
 done
@@ -64,7 +67,7 @@ jq -n --arg platform "$platform" --arg repo_url "$repo_url" --arg revision "$rev
   --argjson github_app_id "$github_app_id" --argjson github_installation_id "$github_installation_id" \
   '{platform:$platform,repo_url:$repo_url,revision:$revision,namespace:$namespace,instance:$instance,gpg_key_id:$gpg_key_id,github_app_id:$github_app_id,github_installation_id:$github_installation_id}' > "$output/settings.json"
 # Lab files and rendered bundles share the same names.
-for source in "$root"/labs/*.yaml "$root"/install/"$platform"/*.yaml; do
+for source in "$root"/labs/*.yaml "$root"/install/"$platform"/*.yaml "$root"/install/optional/terminal-rbac.yaml; do
   # The OLM Subscription is applied before rendering/installation, as documented.
   [[ "$source" != */subscription.yaml ]] || continue
   if [[ "$source" == "$root"/labs/* ]]; then

@@ -1,4 +1,4 @@
-# Replace service-account subjects and their installation namespace before applying.
+# Render before applying so service accounts match the selected platform.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -16,10 +16,10 @@ metadata:
   namespace: demo-dev
 subjects:
   - kind: ServiceAccount
-    name: argocd-application-controller
+    name: argocd-gitops-demo-argocd-application-controller
     namespace: argocd
   - kind: ServiceAccount
-    name: argocd-server
+    name: argocd-gitops-demo-argocd-server
     namespace: argocd
 roleRef:
   apiGroup: rbac.authorization.k8s.io
