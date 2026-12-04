@@ -36,10 +36,11 @@ This only discovers the endpoint; run the printed command to test access. If no 
 ## Setup options
 
 ```bash
-bash scripts/setup.sh --config demo.local.yaml --with-image-updater --with-promoter
+bash scripts/setup.sh --config demo.local.yaml \
+  --with-notifications --with-image-updater --with-promoter
 ```
 
-Setup installs or reuses Argo CD, applies prerequisites, and waits for controllers. The optional flags prepare Image Updater and Promoter, including serving certificates on OpenShift. Add `--enable-impersonation` to explicitly change global impersonation on a reused instance; cleanup can restore its previous value.
+Setup installs or reuses Argo CD, applies prerequisites, and waits for controllers. The optional flags wait for Notifications and prepare Image Updater and Promoter, including serving certificates on OpenShift. These controllers can be installed before configuring GitHub credentials or a signing key. OpenShift base setup enables Notifications, Image Updater, and Source Hydrator through the selected ArgoCD resource. Add `--enable-impersonation` to explicitly change global impersonation on a reused instance; cleanup can restore its previous value.
 
 When both GitHub App IDs are configured, setup loads `.demo-secrets/github-app.pem` automatically. Use `--github-key FILE` for another location. It checks the IDs and key before cluster changes. App creation and signing-key selection are covered in the [installation guide](../docs/2-install.md).
 

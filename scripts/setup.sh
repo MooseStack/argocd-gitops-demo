@@ -5,7 +5,7 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
-  echo 'Usage: bash scripts/setup.sh [--config FILE] [--with-image-updater] [--with-promoter] [--enable-impersonation] [--github-key FILE] [render.sh options]'
+  echo 'Usage: bash scripts/setup.sh [--config FILE] [--with-notifications] [--with-image-updater] [--with-promoter] [--enable-impersonation] [--github-key FILE] [render.sh options]'
   echo 'Uses demo.local.yaml when present. Unconfigured repo/revision default to origin/current branch.'
   echo 'Optional flags install controllers, wait for readiness, or explicitly enable global impersonation.'
   echo 'Configured GitHub App IDs load --github-key (default .demo-secrets/github-app.pem).'
@@ -21,7 +21,7 @@ github_key_explicit=false
 args=()
 while (($#)); do
   case "$1" in
-    --with-image-updater|--with-promoter|--enable-impersonation) install_options+=("$1"); shift;;
+    --with-notifications|--with-image-updater|--with-promoter|--enable-impersonation) install_options+=("$1"); shift;;
     --github-key) github_key=${2:?Missing GitHub App private-key file}; github_key_explicit=true; shift 2;;
     *) args+=("$1"); shift;;
   esac

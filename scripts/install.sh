@@ -6,10 +6,11 @@ output="${2:-rendered}"
   echo "Usage: $0 kubernetes|openshift [rendered-directory]" >&2
   exit 1
 }
-with_image_updater=false with_promoter=false enable_impersonation=false
+with_notifications=false with_image_updater=false with_promoter=false enable_impersonation=false
 if (($# >= 2)); then shift 2; elif (($#)); then shift; fi
 while (($#)); do
   case "$1" in
+    --with-notifications) with_notifications=true;;
     --with-image-updater) with_image_updater=true;;
     --with-promoter) with_promoter=true;;
     --enable-impersonation) enable_impersonation=true;;
@@ -46,8 +47,8 @@ if [[ $'\n'"$resources"$'\n' == *$'\napplications.argoproj.io\n'* ]]; then
     exit 1
   fi
 fi
-"$cli" create namespace "$ns" --dry-run=client -o yaml | "$cli" apply -f -
 if [[ "$platform" == kubernetes ]]; then
+  "$cli" create namespace "$ns" --dry-run=client -o yaml | "$cli" apply -f -
   server=$("$cli" get deployment argocd-server -n "$ns" --ignore-not-found -o json)
   reuse=false
   if [[ -n "$server" ]]; then
@@ -128,21 +129,25 @@ elif [[ "$platform" == openshift ]]; then
     exit 1
   fi
   if "$cli" get argocd "$instance" -n "$ns" >/dev/null 2>&1; then
-    mkdir -p "$output/.cleanup"
-    if [[ ! -f "$output/.cleanup/argocd-before.json" ]]; then
-      "$cli" get argocd "$instance" -n "$ns" -o json |
-        jq -e '{apiVersion,kind,metadata:{name:.metadata.name,namespace:.metadata.namespace,uid:.metadata.uid},spec} | select(.spec != null and .metadata.uid != null)' > "$output/.cleanup/argocd-before.json.tmp"
-      mv "$output/.cleanup/argocd-before.json.tmp" "$output/.cleanup/argocd-before.json"
-    fi
-    "$cli" get argocd "$instance" -n "$ns" -o json |
-      jq -e --slurpfile before "$output/.cleanup/argocd-before.json" '.metadata.uid == $before[0].metadata.uid' >/dev/null || {
-      echo 'Saved settings belong to another instance. Use a separate --output directory.' >&2; exit 1;
-    }
-    # Patch only demo settings; preserve default-instance OAuth and resource limits.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
-    bash scripts/yaml.sh json < "$output/install/argocd.yaml" | jq '.[0]' > "$work/desired.json"
     "$cli" get argocd "$instance" -n "$ns" -o json > "$work/before.json"
+    mkdir -p "$output/.cleanup"
+    baseline="$output/.cleanup/argocd-before.json"
+    if [[ ! -f "$baseline" ]] || ! jq -e --slurpfile before "$baseline" '
+      .metadata as $current | $before[0].metadata |
+      .name == $current.name and .namespace == $current.namespace and .uid == $current.uid' "$work/before.json" >/dev/null; then
+      jq -e '{apiVersion,kind,metadata:{name:.metadata.name,namespace:.metadata.namespace,uid:.metadata.uid},spec} | select(.spec != null and .metadata.uid != null)' \
+        "$work/before.json" > "$baseline.tmp"
+      if [[ -f "$baseline" ]]; then
+        echo 'Replacing saved settings from another Argo CD instance with the current instance settings.'
+        # This marker belongs to the previous instance/cluster, too.
+        rm -f -- "$output/.cleanup/console-plugin-added"
+      fi
+      mv "$baseline.tmp" "$baseline"
+    fi
+    # Patch only demo settings; preserve default-instance OAuth and resource limits.
+    bash scripts/yaml.sh json < "$output/install/argocd.yaml" | jq '.[0]' > "$work/desired.json"
     jq -e '.spec.resourceTrackingMethod == null or .spec.resourceTrackingMethod == "annotation" or .spec.resourceTrackingMethod == "annotation+label"' "$work/before.json" >/dev/null || {
       echo "Existing instance uses label tracking; select an annotation-tracking instance or configure tracking deliberately." >&2; exit 1;
     }
@@ -153,6 +158,7 @@ elif [[ "$platform" == openshift ]]; then
     echo "Wait for the GitOps Operator to create its default openshift-gitops instance, then rerun installation." >&2
     exit 1
   else
+    "$cli" create namespace "$ns" --dry-run=client -o yaml | "$cli" apply -f -
     "$cli" apply -f "$output/install/argocd.yaml"
   fi
   echo "The Operator is reconciling the selected instance."
@@ -163,6 +169,11 @@ fi
 "$cli" apply -f "$output/core.yaml"
 if [[ "$platform" == openshift ]]; then
   "$cli" wait -n "$ns" "argocd/$instance" --for=jsonpath='{.status.phase}'=Available --timeout=300s
+  if $with_notifications; then
+    # The base ArgoCD patch enables Notifications, including on reused instances.
+    "$cli" wait --for=create "deployment/$instance-notifications-controller" -n "$ns" --timeout=300s
+    "$cli" rollout status "deployment/$instance-notifications-controller" -n "$ns" --timeout=300s
+  fi
 fi
 if $with_image_updater || $with_promoter; then
   bash scripts/install-addons.sh "$platform" "$output" "$with_image_updater" "$with_promoter"

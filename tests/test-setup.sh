@@ -34,7 +34,9 @@ case "$1 $2" in
   'get argocd')
     if [[ "$3" == -A || "$3" == -n ]]; then
       printf '{"items":[{"metadata":{"name":"openshift-gitops","namespace":"openshift-gitops"}}]}\n'
-    else echo '{"apiVersion":"argoproj.io/v1beta1","kind":"ArgoCD","metadata":{"name":"openshift-gitops","namespace":"openshift-gitops","uid":"setup-test"},"spec":{}}'; fi;;
+    else
+      jq -n --arg uid "${SETUP_TEST_UID:-setup-test}" '{apiVersion:"argoproj.io/v1beta1",kind:"ArgoCD",metadata:{name:"openshift-gitops",namespace:"openshift-gitops",uid:$uid},spec:{notifications:{enabled:false},imageUpdater:{enabled:false},sourceHydrator:{enabled:false}}}'
+    fi;;
   'get deployments')
     if [[ "${SETUP_TEST_KUBE_EXISTING:-0}" == 1 ]]; then
       if [[ "${SETUP_TEST_MULTIPLE:-0}" == 1 ]]; then
@@ -86,6 +88,22 @@ grep -q 'https://argocd.example.test' "$work/openshift.log"
 SETUP_TEST_EXISTING=1 bash scripts/setup.sh --platform openshift --output "$work/openshift" > /dev/null
 if grep -q 'apply .*subscription.yaml' "$SETUP_TEST_LOG"; then exit 1; fi
 grep -q '^wait subscription/existing-gitops -n custom-operators' "$SETUP_TEST_LOG"
+# Recreated instances replace stale backups and continue in the same output directory.
+mkdir "$work/recovery-patches"
+touch "$work/openshift/.cleanup/console-plugin-added"
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_EXISTING=1 SETUP_TEST_UID=recreated-instance SETUP_TEST_PATCHES="$work/recovery-patches" bash scripts/setup.sh --platform openshift --with-notifications --with-image-updater --output "$work/openshift" > "$work/recreated.log"
+grep -q 'Replacing saved settings from another Argo CD instance' "$work/recreated.log"
+jq -e '.metadata.uid == "recreated-instance" and .spec.notifications.enabled == false' "$work/openshift/.cleanup/argocd-before.json" >/dev/null
+jq -e '.spec.notifications.enabled and .spec.imageUpdater.enabled and .spec.sourceHydrator.enabled' "$work/recovery-patches/openshift-gitops.json" >/dev/null
+[[ ! -f "$work/openshift/.cleanup/console-plugin-added" ]]
+# Same-instance reruns retain the original baseline, including settings changed since.
+jq '.spec.notifications.enabled = true' "$work/openshift/.cleanup/argocd-before.json" > "$work/edited-backup.json"
+cp "$work/edited-backup.json" "$work/openshift/.cleanup/argocd-before.json"
+touch "$work/openshift/.cleanup/console-plugin-added"
+SETUP_TEST_EXISTING=1 SETUP_TEST_UID=recreated-instance bash scripts/setup.sh --platform openshift --with-notifications --output "$work/openshift" > /dev/null
+cmp "$work/edited-backup.json" "$work/openshift/.cleanup/argocd-before.json"
+[[ -f "$work/openshift/.cleanup/console-plugin-added" ]]
 : > "$SETUP_TEST_LOG"
 bash scripts/setup.sh --platform kubernetes --output "$work/kubernetes" > "$work/kubernetes.log"
 grep -q 'download .*v3.5.0/manifests/install-with-hydrator.yaml' "$SETUP_TEST_LOG"
@@ -143,11 +161,15 @@ if grep -q '^apply\|^patch\|^create' "$SETUP_TEST_LOG"; then exit 1; fi
 SETUP_TEST_KUBE_EXISTING=1 SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform kubernetes --enable-impersonation --output "$work/impersonation" > /dev/null
 jq -e '.data["application.sync.impersonation.enabled"] == "true"' "$work/patches/argocd-cm.json" >/dev/null
 jq -e '.data["application.sync.impersonation.enabled"] == "false"' "$work/impersonation/.cleanup/argocd-cm-before.json" >/dev/null
-SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform openshift --enable-impersonation --output "$work/openshift" > /dev/null
+SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform openshift --with-notifications --enable-impersonation --output "$work/openshift" > /dev/null
 jq -e '.spec.extraConfig["application.sync.impersonation.enabled"] == "true"' "$work/patches/openshift-gitops.json" >/dev/null
+jq -e '.spec.notifications.enabled and .spec.imageUpdater.enabled and .spec.sourceHydrator.enabled' "$work/patches/openshift-gitops.json" >/dev/null
+jq -e '.spec.notifications.enabled == false and .spec.imageUpdater.enabled == false' "$work/openshift/.cleanup/argocd-before.json" >/dev/null
+grep -q '^rollout status deployment/openshift-gitops-notifications-controller' "$SETUP_TEST_LOG"
 # Optional controllers install and wait on Kubernetes; a rerun reuses them.
 : > "$SETUP_TEST_LOG"
-bash scripts/setup.sh --platform kubernetes --with-image-updater --with-promoter --output "$work/addons" > /dev/null
+bash scripts/setup.sh --platform kubernetes --with-notifications --with-image-updater --with-promoter --output "$work/addons" > /dev/null
+grep -q '^rollout status -n argocd deployment/argocd-notifications-controller' "$SETUP_TEST_LOG"
 grep -q 'download .*argocd-image-updater/v1.1.0/config/install.yaml' "$SETUP_TEST_LOG"
 grep -q '^rollout status deployment/argocd-image-updater-controller -n argocd' "$SETUP_TEST_LOG"
 grep -q '^apply --server-side -f .*v0.35.0/install-without-ui.yaml' "$SETUP_TEST_LOG"
@@ -157,12 +179,16 @@ SETUP_TEST_ADDONS_EXISTING=1 bash scripts/install-addons.sh kubernetes "$work/ad
 if grep -q '^download\|^apply ' "$SETUP_TEST_LOG"; then exit 1; fi
 # OpenShift uses Operator integration and waits for its service certificate/API.
 : > "$SETUP_TEST_LOG"
-bash scripts/setup.sh --platform openshift --with-image-updater --with-promoter --output "$work/openshift" > /dev/null
+bash scripts/setup.sh --platform openshift --with-notifications --with-image-updater --with-promoter --output "$work/openshift" > /dev/null
+grep -q '^rollout status deployment/openshift-gitops-notifications-controller' "$SETUP_TEST_LOG"
 grep -q '^rollout status deployment/openshift-gitops-argocd-image-updater-controller' "$SETUP_TEST_LOG"
 grep -q '^annotate service openshift-gitops-promoter-apiserver .*serving-cert-secret-name=openshift-gitops-promoter-apiserver-tls' "$SETUP_TEST_LOG"
 grep -q '^wait apiservice/v1alpha1.view.promoter.argoproj.io --for=condition=Available' "$SETUP_TEST_LOG"
 if grep -q '^download\|^apply --server-side' "$SETUP_TEST_LOG"; then exit 1; fi
 # Readiness errors propagate, and orphan add-on APIs never trigger a reinstall.
+: > "$SETUP_TEST_LOG"
+if SETUP_TEST_ROLLOUT_FAIL=1 bash scripts/setup.sh --platform openshift --with-notifications --with-image-updater --output "$work/openshift" > /dev/null 2>&1; then exit 1; fi
+if grep -q 'rollout status .*image-updater' "$SETUP_TEST_LOG"; then exit 1; fi
 : > "$SETUP_TEST_LOG"
 if SETUP_TEST_ADDONS_EXISTING=1 SETUP_TEST_ROLLOUT_FAIL=1 bash scripts/install-addons.sh kubernetes "$work/addons" true true > /dev/null 2>&1; then exit 1; fi
 if grep -q 'promoter-controller-manager' "$SETUP_TEST_LOG"; then exit 1; fi
