@@ -12,9 +12,3 @@ See Git changes become running applications on one cluster, with dev, stage, and
 | [4. Cleanup](docs/4-cleanup.md) | Remove the demo |
 | [Script reference](scripts/README.md) | Individual commands and configuration options |
 | [Application guide](apps/README.md) | Chart settings, Route/Ingress access, and image builds |
-
-### GitHub Pages
-
-In the repository's **Settings → Pages → Build and deployment**, select **GitHub Actions** as the source. Push these changes to `main`, or run **Documentation Pages** from the Actions tab after the workflow is pushed. The workflow publishes only `docs/`. Each guide has a shared navigation menu, section links, and a link back to the index. Reference guides link to the source repository.
-
-For a fork, use `https://<owner>.github.io/<repository>/` as the site URL and update the documentation-site link above.
