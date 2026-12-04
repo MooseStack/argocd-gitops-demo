@@ -237,7 +237,9 @@ if grep -q 'apply -f .*yaml' "$work/conflicting-commands"; then exit 1; fi
 cat > "$work/default-cli" <<'BASH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
-if [[ "$1 $2 $3" == 'get argocd -n' ]]; then
+if [[ "$1" == whoami ]]; then
+  echo presenter
+elif [[ "$1 $2 $3" == 'get argocd -n' ]]; then
   echo '{"items":[{"metadata":{"name":"openshift-gitops"}}]}'
 elif [[ "$1 $2" == 'get argocd' ]]; then
   echo '{"apiVersion":"argoproj.io/v1beta1","kind":"ArgoCD","metadata":{"name":"openshift-gitops","namespace":"openshift-gitops","uid":"default-test"},"spec":{"sso":{"provider":"dex"},"sourceNamespaces":["existing-team"],"applicationSet":{"sourceNamespaces":["existing-team"],"extraCommandArgs":["--loglevel=debug"]},"notifications":{"sourceNamespaces":["existing-team"]},"rbac":{"policy":"g, real-admins, role:admin"}}}'
@@ -252,10 +254,18 @@ chmod +x "$work/default-cli"
 KUBECTL="$work/default-cli" DEMO_TEST_LOG="$work/default-commands" DEMO_TEST_PATCH="$work/default-patch.json" \
   bash scripts/install.sh openshift "$work/openshift-defaults"
 jq -e 'keys == ["spec"] and .spec.imageUpdater.enabled == true and (.spec | has("sso") | not) and
-  (.spec | has("rbac") | not) and (.spec | has("extraConfig") | not) and
+  .spec.rbac.policy == "g, real-admins, role:admin\ng, presenter, role:admin\n" and
+  .spec.rbac.scopes == "[groups, preferred_username]" and (.spec | has("extraConfig") | not) and
   .spec.sourceNamespaces == ["demo-team","existing-team"] and
   .spec.applicationSet.extraCommandArgs == ["--enable-progressive-syncs","--loglevel=debug"]' "$work/default-patch.json" >/dev/null
 if grep -q 'apply -f .*install/argocd.yaml' "$work/default-commands"; then exit 1; fi
+# RBAC grants preserve custom defaults/scopes and remain stable on repeated setup.
+printf '%s\n' '{"spec":{"rbac":{"defaultPolicy":"role:readonly","scopes":"[groups, email]","policy":"g, real-admins, role:admin"}}}' |
+  jq --arg user presenter -f scripts/grant-argocd-admin.jq > "$work/rbac.json"
+jq -e '.spec.rbac.defaultPolicy == "role:readonly" and .spec.rbac.scopes == "[groups, email, preferred_username]"' "$work/rbac.json" >/dev/null
+jq --arg user presenter -f scripts/grant-argocd-admin.jq "$work/rbac.json" > "$work/rbac-again.json"
+cmp "$work/rbac.json" "$work/rbac-again.json"
+if jq --arg user 'bad,user' -f scripts/grant-argocd-admin.jq "$work/rbac.json" >/dev/null 2>&1; then exit 1; fi
 cat <<'YAML' | bash scripts/namespace-install.sh tenant-argocd | jq -e '
   .items[0].subjects[0].namespace == "tenant-argocd" and (.items[0].subjects[1] | has("namespace") | not) and
   .items[1].metadata.namespace == "tenant-argocd" and .items[1].data["argocd.namespace"] == "tenant-argocd"' >/dev/null

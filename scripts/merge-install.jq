@@ -22,7 +22,8 @@ else
     .applicationSet.sourceNamespaces = (($before.applicationSet.sourceNamespaces // []) + .applicationSet.sourceNamespaces | unique) |
     .applicationSet.extraCommandArgs = ((($before.applicationSet.extraCommandArgs // []) | map(select(startswith("--enable-progressive-syncs") | not))) + .applicationSet.extraCommandArgs | unique) |
     .notifications.sourceNamespaces = (($before.notifications.sourceNamespaces // []) + .notifications.sourceNamespaces | unique) |
-    # Preserve login, RBAC policy/scopes, tracking, and global impersonation on reuse.
-    if $reuse then del(.rbac, .server, .resourceTrackingMethod, .extraConfig) else . end |
+    # Preserve existing RBAC before the installer adds its current user.
+    # Keep login, tracking, and global impersonation unchanged on reuse.
+    if $reuse then del(.server, .resourceTrackingMethod, .extraConfig) | .rbac = ($before.rbac // {}) else . end |
     if $enable_impersonation then .extraConfig["application.sync.impersonation.enabled"] = "true" else . end)}
 end

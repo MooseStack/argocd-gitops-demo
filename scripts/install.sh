@@ -128,9 +128,10 @@ elif [[ "$platform" == openshift ]]; then
     echo "Use a dedicated namespace: another Argo CD instance exists in $ns (shared ConfigMaps would conflict)." >&2
     exit 1
   fi
+  current_user=$("$cli" whoami)
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
   if "$cli" get argocd "$instance" -n "$ns" >/dev/null 2>&1; then
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
     "$cli" get argocd "$instance" -n "$ns" -o json > "$work/before.json"
     mkdir -p "$output/.cleanup"
     baseline="$output/.cleanup/argocd-before.json"
@@ -152,15 +153,19 @@ elif [[ "$platform" == openshift ]]; then
       echo "Existing instance uses label tracking; select an annotation-tracking instance or configure tracking deliberately." >&2; exit 1;
     }
     jq -s --arg platform openshift --arg name "$instance" --argjson reuse true --argjson enable_impersonation "$enable_impersonation" -f scripts/merge-install.jq \
-      "$work/before.json" "$work/desired.json" > "$work/argocd-patch.json"
+      "$work/before.json" "$work/desired.json" |
+      jq --arg user "$current_user" -f scripts/grant-argocd-admin.jq > "$work/argocd-patch.json"
     "$cli" patch argocd "$instance" -n "$ns" --type merge --patch-file "$work/argocd-patch.json"
   elif [[ "$instance" == openshift-gitops && "$ns" == openshift-gitops ]]; then
     echo "Wait for the GitOps Operator to create its default openshift-gitops instance, then rerun installation." >&2
     exit 1
   else
+    bash scripts/yaml.sh json < "$output/install/argocd.yaml" | jq '.[0]' |
+      jq --arg user "$current_user" -f scripts/grant-argocd-admin.jq > "$work/argocd.json"
     "$cli" create namespace "$ns" --dry-run=client -o yaml | "$cli" apply -f -
-    "$cli" apply -f "$output/install/argocd.yaml"
+    "$cli" apply -f "$work/argocd.json"
   fi
+  echo "Granted Argo CD admin access to OpenShift user $current_user."
   echo "The Operator is reconciling the selected instance."
 else
   echo "Usage: $0 kubernetes|openshift [rendered-directory]" >&2

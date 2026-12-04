@@ -10,6 +10,7 @@ cat > "$work/bin/oc" <<'BASH'
 #!/usr/bin/env bash
 set -eu
 printf '%s\n' "$*" >> "$SETUP_TEST_LOG"
+if [[ "$1" == whoami ]]; then echo presenter; exit 0; fi
 if [[ " $* " == *' -f - '* ]]; then cat >/dev/null; fi
 if [[ "$1" == rollout && "${SETUP_TEST_ROLLOUT_FAIL:-0}" == 1 ]]; then exit 1; fi
 if [[ "$1 $2" == 'auth can-i' && "${SETUP_TEST_AUTH:-yes}" == no ]]; then exit 1; fi
