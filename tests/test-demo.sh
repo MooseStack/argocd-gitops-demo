@@ -58,6 +58,8 @@ for platform in kubernetes openshift; do
   read_yaml "$out/applicationsets.yaml" | jq -e --arg repo "$repo" '
     .[0] | select(.apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet") | .spec | (.strategy.rollingSync.steps | length) == 3 and .template.spec.source.path == "apps/argocd-gitops-demo" and
     (.template.spec | has("syncPolicy") | not) and .template.metadata.name == "demo-{{ .env }}" and
+    .template.spec.source.helm.valueFiles == ["values-{{ .env }}.yaml"] and
+    (.template.spec.source.helm.valuesObject // {} | has("environment") | not) and
     .template.spec.source.repoURL == $repo and .template.spec.source.targetRevision == "feature/demo"' >/dev/null
   if [[ "$platform" == kubernetes ]]; then
     jq -e 'all(.[];
@@ -83,6 +85,18 @@ for platform in kubernetes openshift; do
   else
     read_yaml "$out/core.yaml" | jq -e 'any(.[]; .subjects[0].name == "argocd-application-controller")' >/dev/null
   fi
+done
+# Resolve the ApplicationSet's values path for every generated environment and
+# check the resulting page and inherited chart defaults.
+read_yaml labs/applicationsets.yaml | jq -r '
+  .[0].spec | .template.spec.source as $source |
+  .generators[].list.elements[] | .env as $env |
+  [$env, $source.path, ($source.helm.valueFiles[0] | gsub("{{ \\.env }}"; $env))] | @tsv' |
+while IFS=$'\t' read -r env chart values; do
+  helm template "demo-$env" "$chart" -f "$chart/$values" |
+    bash scripts/yaml.sh json | jq -e --arg env "$env" '
+      any(.[]; .kind == "ConfigMap" and (.data["index.html"] | contains($env) and contains("Welcome to the " + $env + " environment"))) and
+      any(.[]; .kind == "Deployment" and .spec.replicas == 1)' >/dev/null
 done
 cat > "$work/profile.yaml" <<'YAML'
 platform: kubernetes
@@ -283,10 +297,10 @@ metadata:
   namespace: argocd
 YAML
 if bash scripts/render.sh --namespace '../invalid' --output "$work/invalid"; then exit 1; fi
-helm template contract apps/argocd-gitops-demo -f apps/argocd-gitops-demo/env/10-common.yaml -f apps/argocd-gitops-demo/env/20-demo.yaml |
+helm template contract apps/argocd-gitops-demo -f apps/argocd-gitops-demo/values-dev.yaml |
   bash scripts/yaml.sh json | jq -e '
     any(.[]; .kind == "Deployment" and .spec.template.spec.securityContext.runAsNonRoot == true and (.spec.template.spec.securityContext | has("runAsUser") | not)) and
-    any(.[]; .kind == "ConfigMap" and (.data["index.html"] | contains("glob-values")))' >/dev/null
+    any(.[]; .kind == "ConfigMap" and (.data["index.html"] | contains("dev")))' >/dev/null
 # Page values are visible and escaped as text rather than HTML markup.
 helm template contract apps/argocd-gitops-demo --set-string 'message=<b>hello</b>' --set environment=test-env |
   bash scripts/yaml.sh json | jq -e '

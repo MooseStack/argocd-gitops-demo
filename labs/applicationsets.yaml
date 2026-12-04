@@ -51,8 +51,8 @@ spec:
         path: apps/argocd-gitops-demo
         helm:
           releaseName: demo-{{ .env }}
-          valuesObject:
-            environment: '{{ .env }}'
+          valueFiles:
+          - values-{{ .env }}.yaml
       destination:
         server: https://kubernetes.default.svc
         namespace: demo-{{ .env }}

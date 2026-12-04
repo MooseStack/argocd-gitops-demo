@@ -1,0 +1,3 @@
+# Overrides shared values.yaml for demo-stage.
+environment: stage
+message: Welcome to the stage environment

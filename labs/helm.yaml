@@ -14,7 +14,7 @@ spec:
     helm:
       releaseName: demo-helm
       valueFiles:
-      - env/*.yaml
+      - values-d*.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: demo-dev

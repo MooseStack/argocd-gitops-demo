@@ -3,9 +3,10 @@
 # Most labs share these defaults; per-app Helm overrides take precedence.
 # Number of web pods per application.
 replicaCount: 1
-# Shown on the page; ApplicationSet overrides this with dev/stage/prod.
+# Shown on the page; ApplicationSet loads values-<env>.yaml for each app.
 environment: demo
-# Shown on the page. A change rolls out new pods after sync.
+# Shared page message. Override per environment in values-<env>.yaml.
+# A change rolls out new pods after sync.
 message: Welcome to the GitOps argocd-gitops-demo
 # Image Updater watches latest by digest; publishing a new image triggers its lab.
 image:

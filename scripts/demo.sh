@@ -17,7 +17,7 @@ explain() {
     tracking) echo 'Identifies owned resources with an exact tracking annotation. Expect demo-tracking-page to have a tracking ID. Copy experiment: docs/3-walkthrough.md, step 2.';;
     notifications) echo 'Sends a webhook after a tenant app syncs. Expect an HTTP POST log with the app name, Succeeded, and revision. The sink may need a second sync after startup.';;
     image-updater) echo 'Polls latest in the registry and pins its digest in the Application. Requires Image Updater + registry access. Push a rebuilt latest image; expect a new sha256 override and pod rollout.';;
-    helm) echo 'Loads both env/*.yaml values files. Expect glob-values and the overridden message in the page ConfigMap.';;
+    helm) echo 'Loads values-dev.yaml using the values-d*.yaml glob. Expect dev and the merged chart message in the page ConfigMap.';;
     impersonation) echo 'Syncs using a restricted Kubernetes account. Expect configmaps: yes and serviceaccounts: no. Requires global impersonation enabled. Enable it, sync, and test denial: docs/3-walkthrough.md, step 6.';;
     integrity) echo 'Requires trusted Git signatures. Needs a signing key + signed-commit branch. Expect unsigned HEAD blocked and trusted signed HEAD accepted. Follow docs/3-walkthrough.md, step 7 first.';;
     hydrator) echo 'Renders Helm into environment/*-next Git branches. Needs Git write credentials + commit server + six branches. Expect preview commits; live deployment waits for merge. Follow docs/3-walkthrough.md, step 8 first.';;

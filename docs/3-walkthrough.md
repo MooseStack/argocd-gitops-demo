@@ -60,9 +60,11 @@ oc get applicationsets,applications -n demo-team -w
 
 **Show:** the ApplicationSet lives in `demo-team`, outside the Argo CD installation namespace. Its list generator creates dev, stage, and prod Applications. The AppProject explicitly admits `demo-team` through `sourceNamespaces`. The ApplicationSet uses RollingSync, with steps ordered dev → stage → prod. Child Applications intentionally do not enable automated sync: RollingSync controls their operations.
 
+Each app loads shared defaults plus its [dev](../apps/argocd-gitops-demo/values-dev.yaml), [stage](../apps/argocd-gitops-demo/values-stage.yaml), or [prod](../apps/argocd-gitops-demo/values-prod.yaml) values file. Edit its message, commit, and push to update only that environment.
+
 Wait for all three to become Healthy/Synced. Open the ApplicationSet details page and inspect generated Applications and rolling steps. In Argo CD 3.5, inspect the preview ApplicationSets UI if exposed by your distribution. OpenShift's console steps are covered in section 10.
 
-**Change:** edit `message` in [the chart values](https://github.com/MooseStack/argocd-gitops-demo/blob/main/apps/argocd-gitops-demo/values.yaml), commit, and push to `$REVISION`. Observe dev update before stage and prod. To make the hold visible, use a temporary invalid image tag in the Git source. Dev stays unhealthy and later steps wait. Restore the valid tag with another commit to recover. These changes affect every app using this chart, so perform the failure experiment before the later image/promotion labs or use a dedicated demo branch.
+**Change:** set `replicaCount: 2` in [the chart values](https://github.com/MooseStack/argocd-gitops-demo/blob/main/apps/argocd-gitops-demo/values.yaml), commit, and push to `$REVISION`. Observe dev update before stage and prod. To make the hold visible, use a temporary invalid image tag in the Git source. Dev stays unhealthy and later steps wait. Restore the valid tag with another commit to recover. These changes affect every app using this chart, so perform the failure experiment before the later image/promotion labs or use a dedicated demo branch.
 
 ```bash
 oc get applicationset demo-environments -n demo-team -o yaml
@@ -204,7 +206,7 @@ argocd app wait demo-helm --sync --health --timeout 180
 oc get configmap demo-helm-page -n demo-dev -o yaml
 ```
 
-**Expected:** the page HTML contains `glob-values` and `Values selected by an Argo CD Helm valueFiles glob`. `valueFiles: [env/*.yaml]` loads both numbered override files; the page contains `glob-values` and the overridden message. Argo CD expands the glob. A local `helm template -f 'env/*.yaml'` does not prove Argo CD's expansion; use two explicit `-f` options when checking the chart locally.
+**Expected:** the page shows `dev` and `Welcome to the dev environment`. Argo CD expands `values-d*.yaml` to load [values-dev.yaml](../apps/argocd-gitops-demo/values-dev.yaml) over shared defaults. Avoid `values-*.yaml`, which merges all environments.
 
 Inspect Helm inside the repo-server pod. Set its name using `oc get pods -n "$ARGOCD_NAMESPACE"`:
 

@@ -1,0 +1,3 @@
+# Overrides shared values.yaml for demo-prod.
+environment: prod
+message: Welcome to the prod environment

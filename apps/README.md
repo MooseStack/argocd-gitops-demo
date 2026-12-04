@@ -9,13 +9,15 @@ Edit [values.yaml](argocd-gitops-demo/values.yaml), commit, and push to the repo
 | Setting | What it does | What to expect |
 | --- | --- | --- |
 | `message` | Text on the page | New text after Git sync and rollout |
-| `environment` | Environment label on the page | ApplicationSet overrides it with dev/stage/prod |
+| `environment` | Environment label on the page | ApplicationSet loads it from the matching environment file |
 | `replicaCount` | Web pod count per app | That many pods after sync |
 | `image.repository`, `image.tag` | Container to run | Image reference on the page and Deployment; image must be pullable |
 | `route.enabled` | OpenShift HTTP Route (default: true) | Generated public hostname when `route.host` is blank |
 | `ingress.enabled` | HTTP Ingress (default: false) | Needs controller, DNS, and `ingress.host`; disable Route on Kubernetes |
 
-Application Helm overrides take precedence. The Helm glob lab overrides both message and environment using [env/](argocd-gitops-demo/env). Shared values affect every app that uses them.
+The ApplicationSet combines [values.yaml](argocd-gitops-demo/values.yaml) defaults with [values-dev.yaml](argocd-gitops-demo/values-dev.yaml), [values-stage.yaml](argocd-gitops-demo/values-stage.yaml), or [values-prod.yaml](argocd-gitops-demo/values-prod.yaml). Edit an environment file to change its message or other settings, then commit and push.
+
+The Helm glob lab uses `values-d*.yaml` to select only dev.
 
 ## View the page
 
@@ -25,7 +27,7 @@ After the ApplicationSet apps are healthy:
 bash scripts/demo.sh page
 ```
 
-This prints the deployed dev Route/Ingress URL and a `curl --fail --show-error` command. Open that URL or run the printed command. Expect the page HTML with `dev` and your chart message. The router/controller must be reachable and DNS must resolve from your testing machine. If no hostname exists yet, wait for sync or configure exposure below.
+This prints the deployed dev Route/Ingress URL and a `curl --fail --show-error` command. Open that URL or run the printed command. Expect the page HTML with `dev` and the message from the dev values file. The router/controller must be reachable and DNS must resolve from your testing machine. If no hostname exists yet, wait for sync or configure exposure below.
 
 On OpenShift, the default Route also provides HTTP access:
 

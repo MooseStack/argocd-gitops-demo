@@ -1,0 +1,3 @@
+# Overrides shared values.yaml for demo-dev.
+environment: dev
+message: Welcome to the dev environment
