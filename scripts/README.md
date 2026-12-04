@@ -6,6 +6,7 @@ Run from the repository root after reusing or installing Argo CD with the [insta
 
 | Goal | Command | Result |
 | --- | --- | --- |
+| Log in to the CLI | `bash scripts/login.sh` | Discovers the OpenShift Route, prompts for admin login, and verifies the connection. Use `--sso` for SSO, `--server HOST[:PORT]` for Kubernetes or a custom endpoint, and `--output DIR` for custom settings. |
 | Prepare labs | `bash scripts/demo.sh run prereqs` | Creates shared namespaces, project, and permissions. |
 | Deploy one feature | `bash scripts/demo.sh run tracking` | Applies only tracking. |
 | Learn about a feature | `bash scripts/demo.sh explain tracking` | Prints purpose, prerequisites, and expected evidence; works offline. |

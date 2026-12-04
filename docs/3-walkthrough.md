@@ -28,6 +28,16 @@ export REPO_URL="$(jq -r .repo_url rendered/settings.json)"
 export REVISION="$(jq -r .revision rendered/settings.json)"
 ```
 
+### Connect the Argo CD CLI
+
+The CLI requires a separate login from the web UI or `oc login`. Run the [login helper](../scripts/login.sh); it discovers the OpenShift Route and prompts for your admin password:
+
+```bash
+bash scripts/login.sh
+```
+
+Use `--sso` for SSO, `--server HOST[:PORT]` for Kubernetes or a custom endpoint, `--output DIR` for custom settings, and `--insecure` for a trusted lab endpoint with an untrusted certificate. Unset any stale `ARGOCD_SERVER`, then retry your command.
+
 ## Choose a route
 
 | Route | Steps | Extra setup |
@@ -467,6 +477,8 @@ Open the affected Application in Argo CD and inspect **Conditions**, **Sync stat
 
 | Symptom | First check |
 | --- | --- |
+| `Argo CD server address unspecified` | [Connect the CLI](#connect-the-argo-cd-cli) in the current shell/user account, then retry the command |
+| CLI login times out | Rerun the updated login helper (skips TLS detection); if it still fails, check the printed endpoint's DNS and reachability |
 | `ImagePullBackOff` | Image exists, cluster can pull it, architecture matches; [image guide](https://github.com/MooseStack/argocd-gitops-demo/blob/main/apps/README.md#build-and-publish-the-ubi-nginx-image) |
 | Local message change never appears | Commit pushed to the configured repo/branch? A Helm override may replace it. |
 | No tenant apps | ApplicationSet conditions and tenant namespace permissions |
