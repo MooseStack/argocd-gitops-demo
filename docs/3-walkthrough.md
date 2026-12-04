@@ -43,6 +43,15 @@ Each step gives commands, what to show, and expected results. A failure is inten
 
 [Official docs: RollingSync](https://argo-cd.readthedocs.io/en/release-3.5/operator-manual/applicationset/Progressive-Syncs/#rollingsync).
 
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run applicationsets
+bash scripts/demo.sh observe applicationsets
+```
+
+Or deploy manually and inspect:
+
 ```bash
 oc apply --dry-run=server -f rendered/applicationsets.yaml
 oc apply -f rendered/applicationsets.yaml
@@ -65,6 +74,15 @@ Open the Route/Ingress URL printed by `page` to see the environment and Git-mana
 ## 2. Annotation tracking and copied metadata
 
 [Official docs: Resource tracking](https://argo-cd.readthedocs.io/en/release-3.5/user-guide/resource_tracking/).
+
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run tracking
+bash scripts/demo.sh observe tracking
+```
+
+Or deploy manually and inspect:
 
 ```bash
 oc apply -f rendered/tracking.yaml
@@ -94,6 +112,15 @@ oc delete configmap demo-copied-metadata -n demo-dev
 
 [Official docs: Tenant notifications](https://argo-cd.readthedocs.io/en/release-3.5/operator-manual/notifications/).
 
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run notifications
+bash scripts/demo.sh observe notifications
+```
+
+Or deploy manually and inspect:
+
 ```bash
 oc apply -f rendered/notifications.yaml
 oc rollout status deployment/demo-notification-sink -n demo-team --timeout=180s
@@ -117,6 +144,15 @@ The trigger sends once per completed sync. To troubleshoot, inspect the notifica
 [Official docs: Image Updater](https://argocd-image-updater.readthedocs.io/en/stable/basics/update-strategies/#digest-update-to-the-most-recent-pushed-version-of-a-given-tag).
 
 Complete [Image Updater setup](2-install.md#image-updater) first.
+
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run image-updater
+bash scripts/demo.sh observe image-updater
+```
+
+Or deploy manually and inspect:
 
 ```bash
 oc explain imageupdater.spec.applicationRefs
@@ -152,6 +188,15 @@ This optional change is local generated configuration; preserve it separately if
 ## 5. Helm globs, Helm 4, UI filters, and the CLI
 
 [Official docs: Helm values-file globs](https://argo-cd.readthedocs.io/en/release-3.5/user-guide/helm/#glob-patterns-in-value-files).
+
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run helm
+bash scripts/demo.sh observe helm
+```
+
+Or deploy manually and inspect:
 
 ```bash
 oc apply -f rendered/helm.yaml
@@ -192,6 +237,15 @@ On OpenShift, also show the supported Red Hat CLI download location. The token c
 [Official docs: Sync impersonation](https://argo-cd.readthedocs.io/en/release-3.5/operator-manual/app-sync-using-impersonation/).
 
 Complete [sync impersonation setup](2-install.md#sync-impersonation) before running this lab.
+
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run impersonation
+bash scripts/demo.sh observe impersonation
+```
+
+Or deploy manually and inspect:
 
 ```bash
 oc apply -f rendered/impersonation.yaml
@@ -236,7 +290,14 @@ git -c commit.gpgsign=false commit --allow-empty -m 'demo: unsigned source'
 git push origin demo-signed
 ```
 
-Back in this demo repository, apply the lab:
+Back in this demo repository, deploy the lab with the script after preparing the unsigned branch:
+
+```bash
+bash scripts/demo.sh run integrity
+bash scripts/demo.sh observe integrity
+```
+
+Or apply manually. Continue with the refresh and sync commands below for either deployment method:
 
 ```bash
 oc apply -f rendered/integrity.yaml
@@ -286,6 +347,18 @@ git remote -v
     done
   done
 )
+```
+
+After initializing the branches, deploy with the script:
+
+```bash
+bash scripts/demo.sh run hydrator
+bash scripts/demo.sh observe hydrator
+```
+
+Or deploy manually and inspect:
+
+```bash
 oc apply -f rendered/hydrator.yaml
 oc get applications -n "$ARGOCD_NAMESPACE" -l demo.gitops/promotion=argocd-gitops-demo -w
 ```
@@ -304,7 +377,14 @@ If branches do not update, check commit-server/repo-server/controller logs and t
 
 Complete the [Hydrator lab](#8-source-hydrator-review-the-rendered-manifests-in-git) and [Promoter setup](2-install.md#gitops-promoter) first.
 
-Apply the promotion resources:
+Deploy the promotion resources with the script:
+
+```bash
+bash scripts/demo.sh run promoter
+bash scripts/demo.sh observe promoter
+```
+
+Or apply manually and inspect:
 
 ```bash
 oc apply --dry-run=server -f rendered/promoter.yaml
@@ -325,6 +405,16 @@ If using the OpenShift Promoter extension, show the promotion UI. For upstream w
 [Official docs: OpenShift GitOps](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.22).
 
 These Operator and console features require OpenShift GitOps. The upstream terminal equivalent was enabled in the Kubernetes installation; Operator-managed fields are configured through the ArgoCD CR.
+
+**Script deployment:** deploy the starter labs to populate the console and provide the tracking pod for the terminal exercise:
+
+```bash
+bash scripts/demo.sh basic
+bash scripts/demo.sh observe applicationsets
+bash scripts/demo.sh observe tracking
+```
+
+There is no dedicated script shortcut for the optional Rollout, console plugin, web terminal permissions, or webhook Secret. Configure those with the manual steps below; Image Updater resources require [lab 4](#4-image-updater-registry-change-to-running-application).
 
 **Console:** enable the installed GitOps console plugin through the OpenShift console's plugin settings. List plugin resource names with `oc get consoleplugins`; preserve other enabled plugins if editing `console.operator.openshift.io/cluster`. Refresh the browser when prompted. Inspect Applications, ApplicationSets, AppProjects, and ImageUpdater resources created by the previous labs. Show ApplicationSet details and progressive-sync steps. The Rollouts view is available when the Rollouts controller/CRDs and Rollout resources are installed; it is not exercised by the standard Deployment chart. Use the optional [Rollout example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/rollout.yaml) below if that controller is already installed:
 
