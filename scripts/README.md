@@ -44,6 +44,8 @@ Setup installs or reuses Argo CD, applies prerequisites, and waits for controlle
 
 On OpenShift, installation grants the current `oc whoami` user Argo CD `role:admin` and adds `preferred_username` to the RBAC scopes. Existing policy rules, scopes, and the default policy are preserved. Repeated setup does not duplicate the grant. Cleanup restores the saved configuration of a reused instance.
 
+Add `--enable-openshift-console-plugin` on OpenShift to enable `gitops-plugin` in the web console. Existing console plugins are preserved; cleanup removes this plugin only if the installer enabled it. Refresh the console after setup. The flag works with setup or directly with `bash scripts/install.sh openshift rendered --enable-openshift-console-plugin`.
+
 When both GitHub App IDs are configured, setup loads `.demo-secrets/github-app.pem` automatically. Use `--github-key FILE` for another location. It checks the IDs and key before cluster changes. App creation and signing-key selection are covered in the [installation guide](../docs/2-install.md).
 
 Setup loads `demo.local.yaml` automatically when present. Missing repository/revision values are inferred from `origin` and the current branch; profile values and explicit flags take priority. Direct `render.sh` calls still start from their documented defaults, so keep durable settings in your profile.

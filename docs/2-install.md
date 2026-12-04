@@ -32,6 +32,7 @@ bash scripts/setup.sh --config demo.local.yaml \
      --with-notifications \
      --with-image-updater \
      --with-promoter \
+     --enable-openshift-console-plugin \
      --enable-impersonation
 ```
 
@@ -43,6 +44,8 @@ Setup reuses an existing Argo CD or installs **OpenShift GitOps 1.22** / **Argo 
 These controllers need no GitHub App or signing key to install. Git write credentials are needed for the Hydrator and Promoter labs.
 
 `--enable-impersonation` prepares the impersonation lab, including on reused instances. It enables sync impersonation for every Application on the instance.
+
+On OpenShift, add `--enable-openshift-console-plugin` to enable the [GitOps console plugin](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.21/html/argo_cd_applications/working-with-gitops-console-plugin). Setup preserves other enabled plugins and records the addition for cleanup. Refresh the OpenShift console after setup to see the GitOps navigation menu.
 
 Rerun the same command to update settings. Setup replaces stale backups from a different instance UID automatically. With multiple installations, set `namespace` and, on OpenShift, `instance` in your profile. [Custom installation requirements](../install/README.md#existing-or-custom-installations).
 

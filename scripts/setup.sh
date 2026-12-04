@@ -5,9 +5,10 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
-  echo 'Usage: bash scripts/setup.sh [--config FILE] [--with-notifications] [--with-image-updater] [--with-promoter] [--enable-impersonation] [--github-key FILE] [render.sh options]'
+  echo 'Usage: bash scripts/setup.sh [--config FILE] [--with-notifications] [--with-image-updater] [--with-promoter] [--enable-impersonation] [--enable-openshift-console-plugin] [--github-key FILE] [render.sh options]'
   echo 'Uses demo.local.yaml when present. Unconfigured repo/revision default to origin/current branch.'
   echo 'Optional flags install controllers, wait for readiness, or explicitly enable global impersonation.'
+  echo '--enable-openshift-console-plugin enables the GitOps console plugin on OpenShift.'
   echo 'Configured GitHub App IDs load --github-key (default .demo-secrets/github-app.pem).'
   echo 'Checks tools, renders settings, reuses or installs Argo CD, and applies prerequisite setup (namespaces, project, and permissions).'
   exit 0
@@ -21,7 +22,7 @@ github_key_explicit=false
 args=()
 while (($#)); do
   case "$1" in
-    --with-notifications|--with-image-updater|--with-promoter|--enable-impersonation) install_options+=("$1"); shift;;
+    --with-notifications|--with-image-updater|--with-promoter|--enable-impersonation|--enable-openshift-console-plugin) install_options+=("$1"); shift;;
     --github-key) github_key=${2:?Missing GitHub App private-key file}; github_key_explicit=true; shift 2;;
     *) args+=("$1"); shift;;
   esac
@@ -70,6 +71,10 @@ if [[ "$app_id" != 0 || "$installation_id" != 0 ]] || $github_key_explicit; then
   configure_github=true
 fi
 platform=$(jq -er .platform "$output/settings.json")
+if [[ "$platform" != openshift && " ${install_options[*]} " == *' --enable-openshift-console-plugin '* ]]; then
+  echo '--enable-openshift-console-plugin requires the openshift platform.' >&2
+  exit 1
+fi
 ns=$(jq -er .namespace "$output/settings.json")
 instance=$(jq -er .instance "$output/settings.json")
 cli=${KUBECTL:-}

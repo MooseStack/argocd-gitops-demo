@@ -7,6 +7,7 @@ output="${2:-rendered}"
   exit 1
 }
 with_notifications=false with_image_updater=false with_promoter=false enable_impersonation=false
+enable_console_plugin=false
 if (($# >= 2)); then shift 2; elif (($#)); then shift; fi
 while (($#)); do
   case "$1" in
@@ -14,10 +15,15 @@ while (($#)); do
     --with-image-updater) with_image_updater=true;;
     --with-promoter) with_promoter=true;;
     --enable-impersonation) enable_impersonation=true;;
+    --enable-openshift-console-plugin) enable_console_plugin=true;;
     *) echo "Unknown installation option: $1" >&2; exit 1;;
   esac
   shift
 done
+if $enable_console_plugin && [[ "$platform" != openshift ]]; then
+  echo '--enable-openshift-console-plugin requires the openshift platform.' >&2
+  exit 1
+fi
 cli="${KUBECTL:-}"
 if [[ -z "$cli" ]]; then
   if [[ "$platform" == openshift ]]; then cli=oc; else cli=kubectl; fi
@@ -174,6 +180,19 @@ fi
 "$cli" apply -f "$output/core.yaml"
 if [[ "$platform" == openshift ]]; then
   "$cli" wait -n "$ns" "argocd/$instance" --for=jsonpath='{.status.phase}'=Available --timeout=300s
+  if $enable_console_plugin; then
+    "$cli" wait --for=create consoleplugin.console.openshift.io/gitops-plugin --timeout=180s
+    "$cli" get console.operator.openshift.io cluster -o json > "$work/console.json"
+    if ! jq -e '(.spec.plugins // []) | index("gitops-plugin") != null' "$work/console.json" >/dev/null; then
+      # Resource version prevents overwriting plugins added by another client.
+      jq '{metadata:{resourceVersion:.metadata.resourceVersion},spec:{plugins:((.spec.plugins // []) + ["gitops-plugin"])}}' \
+        "$work/console.json" > "$work/console-patch.json"
+      mkdir -p "$output/.cleanup"
+      "$cli" patch console.operator.openshift.io cluster --type merge --patch-file "$work/console-patch.json"
+      touch "$output/.cleanup/console-plugin-added"
+    fi
+    echo 'GitOps console plugin enabled. Refresh the OpenShift console to load it.'
+  fi
   if $with_notifications; then
     # The base ArgoCD patch enables Notifications, including on reused instances.
     "$cli" wait --for=create "deployment/$instance-notifications-controller" -n "$ns" --timeout=300s

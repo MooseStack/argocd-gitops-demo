@@ -32,6 +32,9 @@ case "$1 $2" in
     else echo '{"items":[]}'; fi;;
   'get packagemanifest') echo gitops-1.22;;
   'get subscription') echo openshift-gitops-operator.v1.22.5;;
+  'get console.operator.openshift.io')
+    jq -n --argjson plugins "${SETUP_TEST_PLUGINS:-[\"existing-plugin\"]}" \
+      '{metadata:{resourceVersion:"42"},spec:{plugins:$plugins}}';;
   'get argocd')
     if [[ "$3" == -A || "$3" == -n ]]; then
       printf '{"items":[{"metadata":{"name":"openshift-gitops","namespace":"openshift-gitops"}}]}\n'
@@ -59,7 +62,7 @@ case "$1 $2" in
     tracking=annotation
     [[ "${SETUP_TEST_LABEL:-0}" != 1 ]] || tracking=label
     printf '{"metadata":{"name":"%s","namespace":"%s","uid":"%s-uid"},"data":{"application.namespaces":"existing-team","applicationsetcontroller.namespaces":"existing-team","application.resourceTrackingMethod":"%s","application.sync.impersonation.enabled":"false","applicationsetcontroller.enable.scm.providers":"true","unrelated":"keep"}}\n' "$3" "$ns" "$3" "$tracking";;
-  'patch cm'|'patch argocd')
+  'patch cm'|'patch argocd'|'patch console.operator.openshift.io')
     if [[ -n "${SETUP_TEST_PATCHES:-}" ]]; then
       name=$3
       while (($#)); do
@@ -84,6 +87,7 @@ grep -q '^apply --dry-run=server -f install/openshift/subscription.yaml$' "$SETU
 grep -q '^wait csv/openshift-gitops-operator.v1.22.5 -n openshift-operators' "$SETUP_TEST_LOG"
 grep -q '^patch argocd openshift-gitops ' "$SETUP_TEST_LOG"
 grep -q 'https://argocd.example.test' "$work/openshift.log"
+if grep -q 'console.operator.openshift.io\|consoleplugin.console.openshift.io' "$SETUP_TEST_LOG"; then exit 1; fi
 [[ $(grep -n '^wait csv/' "$SETUP_TEST_LOG" | cut -d: -f1) -lt $(grep -n '^patch argocd ' "$SETUP_TEST_LOG" | cut -d: -f1) ]]
 : > "$SETUP_TEST_LOG"
 SETUP_TEST_EXISTING=1 bash scripts/setup.sh --platform openshift --output "$work/openshift" > /dev/null
@@ -162,11 +166,27 @@ if grep -q '^apply\|^patch\|^create' "$SETUP_TEST_LOG"; then exit 1; fi
 SETUP_TEST_KUBE_EXISTING=1 SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform kubernetes --enable-impersonation --output "$work/impersonation" > /dev/null
 jq -e '.data["application.sync.impersonation.enabled"] == "true"' "$work/patches/argocd-cm.json" >/dev/null
 jq -e '.data["application.sync.impersonation.enabled"] == "false"' "$work/impersonation/.cleanup/argocd-cm-before.json" >/dev/null
-SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform openshift --with-notifications --enable-impersonation --output "$work/openshift" > /dev/null
+SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform openshift --with-notifications --enable-impersonation --enable-openshift-console-plugin --output "$work/openshift" > /dev/null
 jq -e '.spec.extraConfig["application.sync.impersonation.enabled"] == "true"' "$work/patches/openshift-gitops.json" >/dev/null
 jq -e '.spec.notifications.enabled and .spec.imageUpdater.enabled and .spec.sourceHydrator.enabled' "$work/patches/openshift-gitops.json" >/dev/null
 jq -e '.spec.notifications.enabled == false and .spec.imageUpdater.enabled == false' "$work/openshift/.cleanup/argocd-before.json" >/dev/null
 grep -q '^rollout status deployment/openshift-gitops-notifications-controller' "$SETUP_TEST_LOG"
+# Console opt-in preserves plugins and records only additions made by this install.
+jq -e '.metadata.resourceVersion == "42" and .spec.plugins == ["existing-plugin","gitops-plugin"]' "$work/patches/cluster.json" >/dev/null
+[[ -f "$work/openshift/.cleanup/console-plugin-added" ]]
+grep -q '^wait --for=create consoleplugin.console.openshift.io/gitops-plugin' "$SETUP_TEST_LOG"
+rm -f "$work/openshift/.cleanup/console-plugin-added"
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_PLUGINS='["existing-plugin","gitops-plugin"]' bash scripts/install.sh openshift "$work/openshift" --enable-openshift-console-plugin > /dev/null
+if grep -q '^patch console.operator.openshift.io' "$SETUP_TEST_LOG"; then exit 1; fi
+[[ ! -f "$work/openshift/.cleanup/console-plugin-added" ]]
+SETUP_TEST_PLUGINS=null SETUP_TEST_PATCHES="$work/patches" bash scripts/install.sh openshift "$work/openshift" --enable-openshift-console-plugin > /dev/null
+jq -e '.spec.plugins == ["gitops-plugin"]' "$work/patches/cluster.json" >/dev/null
+: > "$SETUP_TEST_LOG"
+if bash scripts/install.sh kubernetes "$work/kubernetes" --enable-openshift-console-plugin > /dev/null 2>&1; then exit 1; fi
+[[ ! -s "$SETUP_TEST_LOG" ]]
+if bash scripts/setup.sh --platform kubernetes --output "$work/kubernetes" --enable-openshift-console-plugin > /dev/null 2>&1; then exit 1; fi
+[[ ! -s "$SETUP_TEST_LOG" ]]
 # Optional controllers install and wait on Kubernetes; a rerun reuses them.
 : > "$SETUP_TEST_LOG"
 bash scripts/setup.sh --platform kubernetes --with-notifications --with-image-updater --with-promoter --output "$work/addons" > /dev/null
