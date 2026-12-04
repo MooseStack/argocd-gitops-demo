@@ -17,4 +17,7 @@ spec:
     name: {{ .Release.Name }}
   port:
     targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Allow
 {{- end }}
