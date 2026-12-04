@@ -2,5 +2,17 @@ replicaCount: 1
 environment: demo
 message: Welcome to the GitOps argocd-gitops-demo
 image:
-  repository: docker.io/nginxinc/nginx-unprivileged
-  tag: "1.27.0"
+  repository: docker.io/moosestack/argocd-gitops-demo
+  tag: "latest"
+ingress:
+  enabled: false
+  # Set your cluster's IngressClass, e.g. openshift-default on OpenShift.
+  className: ""
+  # Required when enabled. Use a different hostname for each deployed app.
+  host: ""
+  annotations: {}
+route:
+  enabled: true
+  # OpenShift only. Leave blank for an automatically generated hostname.
+  host: ""
+  annotations: {}

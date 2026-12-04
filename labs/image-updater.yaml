@@ -36,9 +36,9 @@ spec:
   - namePattern: demo-images
     images:
     - alias: web
-      imageName: docker.io/nginxinc/nginx-unprivileged:~1.27
+      imageName: docker.io/moosestack/argocd-gitops-demo:latest
       commonUpdateSettings:
-        updateStrategy: semver
+        updateStrategy: digest
         forceUpdate: true
       manifestTargets:
         helm:

@@ -98,14 +98,14 @@ oc get application demo-images -n "$ARGOCD_NAMESPACE" -o yaml
 oc get deployment demo-images -n demo-dev -w
 ```
 
-**Expected:** the chart initially uses `1.27.0`. The semver policy `~1.27` selects a newer available numeric 1.27.x image tag and writes Helm parameters into the Application. After polling and automatic sync, inspect the Deployment image and Application parameters. `forceUpdate: true` allows discovery even when the Application status has no image summary, as observed with the OpenShift GitOps 1.22.5 build. This demonstrates the default `argocd` write-back method without needing a CI system or Git write permissions.
+**Expected:** the chart initially uses `docker.io/moosestack/argocd-gitops-demo:latest`. Build and push that tag using the [UBI nginx image guide](../apps/README.md#build-and-publish-the-ubi-nginx-image). The `digest` strategy resolves `latest` to its registry digest and writes a Helm tag override such as `latest@sha256:…` into the Application. Wait for that initial sync, then change an image input (for example, [container/index.html](../container/index.html)), rebuild, and push the same `latest` tag again. The new digest changes the Deployment's image reference, triggering an automatic rollout after polling and sync. Changing only the page ConfigMap does not change the image digest. `forceUpdate: true` allows discovery even when the Application status has no image summary. This uses the default `argocd` write-back method without needing Git write permissions.
 
 ```bash
 oc get application demo-images -n "$ARGOCD_NAMESPACE" -o jsonpath='{.spec.source.helm.parameters}'
 oc get deployment demo-images -n demo-dev -o jsonpath='{.spec.template.spec.containers[0].image}'
 ```
 
-For an owned registry demonstration, mirror the sample image into your registry, start with only one semver tag, then publish a newer tag. Update both the chart repository and ImageUpdater `imageName`. Registry throttling or missing platform variants should be resolved before presenting.
+If you use a different registry repository, update both the chart repository and ImageUpdater `imageName`. Registry throttling or missing platform variants should be resolved before presenting.
 
 **Optional Git write-back:** configure Git credentials, edit the generated ImageUpdater to use:
 

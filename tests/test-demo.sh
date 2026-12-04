@@ -196,5 +196,5 @@ page_checksum() {
 }
 checksum=$(page_checksum)
 [[ "$checksum" != "$(page_checksum --set environment=stage)" ]]
-[[ "$checksum" != "$(page_checksum --set-string image.tag=1.27.1)" ]]
+[[ "$checksum" != "$(page_checksum --set-string image.tag=latest@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)" ]]
 echo 'Shell contract checks passed.'

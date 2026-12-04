@@ -20,6 +20,8 @@ Setup renders your settings, installs Argo CD, and creates the demo namespaces a
 
 Push application changes to your fork before demonstrating them: Argo CD reads Git.
 
+Build and push `docker.io/moosestack/argocd-gitops-demo:latest` before deploying the labs. The [UBI nginx image guide](apps/README.md#build-and-publish-the-ubi-nginx-image) covers the Containerfile, registry access, and updating the latest tag for Image Updater.
+
 ## Run the demo
 
 ```bash
