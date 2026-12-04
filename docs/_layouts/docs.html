@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="{{ site.lang | default: 'en' }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {% seo %}
+    <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
+    <link rel="stylesheet" href="{{ '/assets/css/navigation.css' | relative_url }}">
+    <script src="{{ '/assets/js/contents.js' | relative_url }}" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="docs-shell">
+      <aside class="docs-sidebar">
+        <a class="docs-title" href="{{ '/' | relative_url }}">{{ site.title | escape }}</a>
+        <p>{{ site.description | escape }}</p>
+        <nav aria-label="Documentation">
+          <ul>
+            {% for item in site.data.navigation %}
+            <li><a href="{{ item.url | relative_url }}"{% if page.url == item.url or page.url == '/' and item.url == '/index.html' %} aria-current="page"{% endif %}>{{ item.title | escape }}</a></li>
+            {% endfor %}
+          </ul>
+        </nav>
+        <a href="{{ site.github.repository_url }}">Source repository</a>
+      </aside>
+      <main id="main-content" class="markdown-body" tabindex="-1">
+        <nav id="page-contents" aria-label="On this page" hidden>
+          <strong>On this page</strong>
+          <ul></ul>
+        </nav>
+        {{ content }}
+        <p class="docs-back"><a href="{{ '/' | relative_url }}">← Documentation index</a> · <a href="#main-content">Back to top ↑</a></p>
+      </main>
+    </div>
+  </body>
+</html>

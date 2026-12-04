@@ -1,0 +1,10 @@
+- title: Documentation index
+  url: /index.html
+- title: 1. Feature coverage
+  url: /1-features.html
+- title: 2. Installation
+  url: /2-install.html
+- title: 3. Feature walkthrough
+  url: /3-walkthrough.html
+- title: 4. Cleanup
+  url: /4-cleanup.html
