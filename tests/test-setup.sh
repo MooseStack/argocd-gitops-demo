@@ -83,6 +83,7 @@ chmod +x "$work/bin/oc" "$work/bin/kubectl" "$work/bin/curl"
 export PATH="$work/bin:$PATH" SETUP_TEST_LOG="$work/commands"
 unset KUBECTL
 bash scripts/setup.sh --platform openshift --output "$work/openshift" > "$work/openshift.log"
+if grep -q '^apply .*core.yaml' "$SETUP_TEST_LOG"; then exit 1; fi
 grep -q '^apply --dry-run=server -f install/openshift/subscription.yaml$' "$SETUP_TEST_LOG"
 grep -q '^wait csv/openshift-gitops-operator.v1.22.5 -n openshift-operators' "$SETUP_TEST_LOG"
 grep -q '^patch argocd openshift-gitops ' "$SETUP_TEST_LOG"
@@ -111,6 +112,7 @@ cmp "$work/edited-backup.json" "$work/openshift/.cleanup/argocd-before.json"
 [[ -f "$work/openshift/.cleanup/console-plugin-added" ]]
 : > "$SETUP_TEST_LOG"
 bash scripts/setup.sh --platform kubernetes --output "$work/kubernetes" > "$work/kubernetes.log"
+if grep -q '^apply .*core.yaml' "$SETUP_TEST_LOG"; then exit 1; fi
 grep -q 'download .*v3.5.0/manifests/install-with-hydrator.yaml' "$SETUP_TEST_LOG"
 grep -q '^apply --server-side -n argocd -f -$' "$SETUP_TEST_LOG"
 grep -q 'external Route/Ingress hostname' "$work/kubernetes.log"

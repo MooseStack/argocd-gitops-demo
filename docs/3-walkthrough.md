@@ -6,15 +6,16 @@ title: Feature walkthrough
 
 Complete [installation](2-install.md) first. Dev, stage, and prod share one cluster. Hydrator and Promoter form one workflow; the other labs can run independently. Budget 45–60 minutes for the full suite, plus registry/promotion polling.
 
-Deploy the four starter labs (ApplicationSets, tracking, notifications, and Helm) together:
+Run prerequisites once, then the starter labs:
 
 ```bash
+bash scripts/demo.sh run prereqs
 bash scripts/demo.sh basic
 bash scripts/demo.sh observe applicationsets
 bash scripts/demo.sh page
 ```
 
-Or deploy one lab with `bash scripts/demo.sh run LAB`, then inspect it with `bash scripts/demo.sh observe LAB`. `run` applies prerequisite namespaces and permissions automatically. `observe` shows current evidence; rerun it while reconciliation progresses. These shortcuts use your configured cluster CLI and need no Argo CD CLI login. See the [script reference](https://github.com/MooseStack/argocd-gitops-demo/blob/main/scripts/README.md) for options.
+For individual labs, use `run LAB` and `observe LAB`. See the [script reference](../scripts/README.md).
 
 The manual exercises below use `oc`; on Kubernetes, substitute `kubectl`. Log in with an Argo CD admin account for the CLI exercises. Tenant Applications have identifiers such as `demo-team/demo-dev`; control-plane Applications use their simple name. With custom rendered settings, substitute your output folder for `rendered` and pass `--output DIR` to script shortcuts.
 
@@ -58,20 +59,20 @@ oc apply -f rendered/applicationsets.yaml
 oc get applicationsets,applications -n demo-team -w
 ```
 
-**Show:** the ApplicationSet lives in `demo-team`, outside the Argo CD installation namespace. Its list generator creates dev, stage, and prod Applications. The AppProject explicitly admits `demo-team` through `sourceNamespaces`. The ApplicationSet uses RollingSync, with steps ordered dev → stage → prod. Child Applications intentionally do not enable automated sync: RollingSync controls their operations.
+**Show:** the list generator creates dev, stage, and prod apps in `demo-team`, allowed by the AppProject's `sourceNamespaces`. RollingSync controls sync in order: dev → stage → prod.
 
-Each app loads shared defaults plus its [dev](../apps/argocd-gitops-demo/values-dev.yaml), [stage](../apps/argocd-gitops-demo/values-stage.yaml), or [prod](../apps/argocd-gitops-demo/values-prod.yaml) values file. Edit its message, commit, and push to update only that environment.
+Each app uses shared defaults plus its [dev](../apps/argocd-gitops-demo/values-dev.yaml), [stage](../apps/argocd-gitops-demo/values-stage.yaml), or [prod](../apps/argocd-gitops-demo/values-prod.yaml) overrides. Edit a message, commit, and push to update that environment.
 
-Wait for all three to become Healthy/Synced. Open the ApplicationSet details page and inspect generated Applications and rolling steps. In Argo CD 3.5, inspect the preview ApplicationSets UI if exposed by your distribution. OpenShift's console steps are covered in section 10.
+Wait for all three apps to be Healthy/Synced; inspect the ApplicationSet's apps and rolling steps.
 
-**Change:** set `replicaCount: 2` in [the chart values](https://github.com/MooseStack/argocd-gitops-demo/blob/main/apps/argocd-gitops-demo/values.yaml), commit, and push to `$REVISION`. Observe dev update before stage and prod. To make the hold visible, use a temporary invalid image tag in the Git source. Dev stays unhealthy and later steps wait. Restore the valid tag with another commit to recover. These changes affect every app using this chart, so perform the failure experiment before the later image/promotion labs or use a dedicated demo branch.
+**Change:** set `replicaCount: 2` in [shared values](../apps/argocd-gitops-demo/values.yaml), commit, and push. Expect dev → stage → prod. An invalid shared image tag holds later steps until restored. Use a dedicated branch for this failure experiment.
 
 ```bash
 oc get applicationset demo-environments -n demo-team -o yaml
 bash scripts/demo.sh page
 ```
 
-Open the Route/Ingress URL printed by `page` to see the environment and Git-managed page message; run its printed `curl` command to test HTTP access. If no hostname is found, wait for sync or [configure exposure](https://github.com/MooseStack/argocd-gitops-demo/blob/main/apps/README.md#view-the-page). With custom rendered settings, pass `--output DIR` to `page`.
+Open the printed URL or run its `curl` command. Missing hostname? Wait for sync or [configure exposure](../apps/README.md#view-the-page).
 
 ## 2. Annotation tracking and copied metadata
 
@@ -206,7 +207,7 @@ argocd app wait demo-helm --sync --health --timeout 180
 oc get configmap demo-helm-page -n demo-dev -o yaml
 ```
 
-**Expected:** the page shows `dev` and `Welcome to the dev environment`. Argo CD expands `values-d*.yaml` to load [values-dev.yaml](../apps/argocd-gitops-demo/values-dev.yaml) over shared defaults. Avoid `values-*.yaml`, which merges all environments.
+**Expected:** `dev` and `Welcome to the dev environment`. The `values-d*.yaml` glob selects [dev overrides](../apps/argocd-gitops-demo/values-dev.yaml); `values-*.yaml` would merge all environments.
 
 Inspect Helm inside the repo-server pod. Set its name using `oc get pods -n "$ARGOCD_NAMESPACE"`:
 

@@ -136,18 +136,30 @@ chmod +x "$work/cluster-cli"
 export KUBECTL="$work/cluster-cli" DEMO_TEST_LOG="$work/commands"
 bash scripts/demo.sh list | sort > "$work/labs"
 [[ $(wc -l < "$work/labs") == 10 ]]
-grep -qx prerequisites "$work/labs"
+grep -qx prereqs "$work/labs"
 if grep -qx core "$work/labs"; then exit 1; fi
-bash scripts/demo.sh explain prerequisites --output "$work/not-rendered" | grep -q 'Prerequisite setup'
-# New name and legacy name both apply the same prerequisite resources once.
-bash scripts/demo.sh run prerequisites --output "$work/profile" > "$work/prerequisites.log"
+bash scripts/demo.sh explain prereqs --output "$work/not-rendered" | grep -q 'Lab prereqs'
+# Explicit prereqs and legacy names apply the same resources once.
+bash scripts/demo.sh run prereqs --output "$work/profile" > "$work/prerequisites.log"
 [[ $(wc -l < "$DEMO_TEST_LOG") == 3 ]]
 grep -q "^apply -f $work/profile/core.yaml$" "$DEMO_TEST_LOG"
-grep -q 'Applying prerequisite setup' "$work/prerequisites.log"
+grep -q 'Applying lab prereqs' "$work/prerequisites.log"
 cp "$DEMO_TEST_LOG" "$work/prerequisite-commands"
 : > "$DEMO_TEST_LOG"
 bash scripts/demo.sh run core --output "$work/profile" > /dev/null
 cmp "$work/prerequisite-commands" "$DEMO_TEST_LOG"
+: > "$DEMO_TEST_LOG"
+bash scripts/demo.sh run prerequisites --output "$work/profile" > /dev/null
+cmp "$work/prerequisite-commands" "$DEMO_TEST_LOG"
+# The ApplicationSet lab must only check/apply its own manifest.
+: > "$DEMO_TEST_LOG"
+bash scripts/demo.sh run applicationsets --output "$work/profile" > /dev/null
+{
+  echo 'config current-context'
+  echo "apply --dry-run=server -f $work/profile/applicationsets.yaml"
+  echo "apply -f $work/profile/applicationsets.yaml"
+} > "$work/expected-applicationsets"
+cmp "$work/expected-applicationsets" "$DEMO_TEST_LOG"
 : > "$DEMO_TEST_LOG"
 bash scripts/demo.sh apply tracking --output "$work/profile"
 [[ $(wc -l < "$DEMO_TEST_LOG") == 3 ]]
@@ -162,7 +174,7 @@ bash scripts/demo.sh all --output "$work/profile"
 {
   echo 'config current-context'
   echo 'get cm argocd-cm -n flag-wins -o jsonpath={.data.application\.sync\.impersonation\.enabled}'
-  for lab in core applicationsets tracking notifications image-updater helm impersonation; do
+  for lab in applicationsets tracking notifications image-updater helm impersonation; do
     echo "apply --dry-run=server -f $work/profile/$lab.yaml"
     echo "apply -f $work/profile/$lab.yaml"
   done
@@ -175,7 +187,7 @@ if grep -q '^apply ' "$DEMO_TEST_LOG"; then exit 1; fi
 # A failure midway through the batch must prevent all later applies.
 : > "$DEMO_TEST_LOG"
 if DEMO_TEST_FAIL_LAB=tracking bash scripts/demo.sh all --output "$work/profile"; then exit 1; fi
-head -n 7 "$work/expected-all" > "$work/expected-failure"
+head -n 5 "$work/expected-all" > "$work/expected-failure"
 cmp "$work/expected-failure" "$DEMO_TEST_LOG"
 # Missing inputs fail before the first apply, even when an earlier lab exists.
 mkdir "$work/incomplete"
@@ -190,7 +202,7 @@ bash scripts/demo.sh explain hydrator --output "$work/not-rendered" | grep -q 'G
 bash scripts/demo.sh run tracking --output "$work/profile"
 {
   echo 'config current-context'
-  for lab in core tracking; do
+  for lab in tracking; do
     echo "apply --dry-run=server -f $work/profile/$lab.yaml"
     echo "apply -f $work/profile/$lab.yaml"
   done
@@ -200,7 +212,7 @@ cmp "$work/expected-run" "$DEMO_TEST_LOG"
 bash scripts/demo.sh basic --output "$work/profile"
 {
   echo 'config current-context'
-  for lab in core applicationsets tracking notifications helm; do
+  for lab in applicationsets tracking notifications helm; do
     echo "apply --dry-run=server -f $work/profile/$lab.yaml"
     echo "apply -f $work/profile/$lab.yaml"
   done

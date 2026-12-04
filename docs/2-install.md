@@ -36,7 +36,7 @@ bash scripts/setup.sh --config demo.local.yaml \
      --enable-impersonation
 ```
 
-Setup reuses an existing Argo CD or installs **OpenShift GitOps 1.22** / **Argo CD 3.5.0**. It prepares demo namespaces and permissions, waits for controllers, and prints login instructions. It does not deploy demo apps yet.
+Setup reuses an existing Argo CD or installs **OpenShift GitOps 1.22** / **Argo CD 3.5.0**. It waits for controllers and prints login instructions. It does not deploy demo apps yet.
 
 - **OpenShift:** enables Notifications, Image Updater, and Source Hydrator on the selected instance. The flags also wait for Notifications/Image Updater and enable Promoter. Open the printed Route.
 - **Kubernetes:** includes Notifications and Source Hydrator in the base installation; the flags install Image Updater and Promoter. Use your existing UI endpoint or expose the server through an Ingress.
@@ -51,7 +51,7 @@ Rerun the same command to update settings. Setup replaces stale backups from a d
 
 ## 3. Run the labs
 
-Open Argo CD using the printed login instructions, then follow the [walkthrough](3-walkthrough.md). Kubernetes users should [configure the demo app's Ingress](../apps/README.md#view-the-page) for labs that use its URL.
+Run `bash scripts/demo.sh run prereqs` once to create shared namespaces and permissions. Open Argo CD using the printed login instructions, then follow the [walkthrough](3-walkthrough.md). Kubernetes users should [configure the demo app's Ingress](../apps/README.md#view-the-page) for labs that use its URL.
 
 ## Optional lab prerequisites
 

@@ -177,7 +177,6 @@ else
   echo "Usage: $0 kubernetes|openshift [rendered-directory]" >&2
   exit 1
 fi
-"$cli" apply -f "$output/core.yaml"
 if [[ "$platform" == openshift ]]; then
   "$cli" wait -n "$ns" "argocd/$instance" --for=jsonpath='{.status.phase}'=Available --timeout=300s
   if $enable_console_plugin; then
@@ -202,4 +201,4 @@ fi
 if $with_image_updater || $with_promoter; then
   bash scripts/install-addons.sh "$platform" "$output" "$with_image_updater" "$with_promoter"
 fi
-echo "Prerequisite setup applied. Follow docs/3-walkthrough.md to run each feature lab."
+echo "Argo CD setup complete. Run bash scripts/demo.sh run prereqs --output $output before the labs."

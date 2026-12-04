@@ -4,15 +4,15 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 usage() {
   echo 'Usage: bash scripts/demo.sh list|explain LAB|run LAB|observe LAB|check LAB|apply LAB|basic|all|status|page [--output DIR]'
-  echo 'Start here: basic; then observe applicationsets; page prints the dev Route/Ingress URL and an HTTP test command.'
-  echo 'Prerequisite setup is automatic: namespaces, project, and permissions. basic runs applicationsets, tracking, notifications, and helm.'
-  echo 'run LAB deploys shared prerequisites + one feature; observe LAB reads its evidence.'
+  echo 'Start here: run prereqs; then basic or run LAB. page prints the dev URL and an HTTP test command.'
+  echo 'prereqs creates shared namespaces, project, and permissions. basic runs applicationsets, tracking, notifications, and helm.'
+  echo 'run LAB deploys only that lab; observe LAB reads its evidence.'
   echo 'all adds image-updater + impersonation to basic; requires Image Updater. Skips integrity/hydrator/promoter.'
   echo 'Run setup.sh before deploying labs.'
 }
 explain() {
   case "$1" in
-    core) echo 'Prerequisite setup creates six namespaces, the shared AppProject, service accounts, and permissions so apps can sync. Setup, basic, and run LAB apply it automatically.';;
+    core) echo 'Lab prereqs: creates shared namespaces, the AppProject, service accounts, and permissions. Run once before the feature labs.';;
     applicationsets) echo 'Creates dev/stage/prod apps from one template. RollingSync updates dev, then stage, then prod once healthy. Expect three Healthy/Synced apps.';;
     tracking) echo 'Identifies owned resources with an exact tracking annotation. Expect demo-tracking-page to have a tracking ID. Copy experiment: docs/3-walkthrough.md, step 2.';;
     notifications) echo 'Sends a webhook after a tenant app syncs. Expect an HTTP POST log with the app name, Succeeded, and revision. The sink may need a second sync after startup.';;
@@ -31,7 +31,7 @@ if [[ "$action" == check || "$action" == apply || "$action" == run || "$action" 
   lab=${1:?Choose a lab; use scripts/demo.sh list}
   shift
   # Keep the existing core bundle name internal; accept core for older commands.
-  [[ "$lab" != prerequisites ]] || lab=core
+  case "$lab" in prereqs|prerequisites) lab=core;; esac
   [[ "$lab" != */* && -f "$root/labs/$lab.yaml" ]] || { echo "Unknown lab: $lab" >&2; exit 1; }
 fi
 output=rendered
@@ -46,7 +46,7 @@ case "$action" in
   list)
     for file in "$root"/labs/*.yaml; do
       name=${file##*/}; name=${name%.yaml}
-      if [[ "$name" == core ]]; then echo prerequisites; else echo "$name"; fi
+      if [[ "$name" == core ]]; then echo prereqs; else echo "$name"; fi
     done
     exit 0;;
   explain) explain "$lab"; exit 0;;
@@ -124,12 +124,11 @@ else
   labs=("$lab")
   if [[ "$action" == run ]]; then
     explain "$lab"
-    if [[ "$lab" != core ]]; then labs=(core "$lab"); fi
   elif [[ "$action" == basic ]]; then
-    labs=(core applicationsets tracking notifications helm)
-    echo 'Starter bundle: prerequisite setup + four feature labs: applicationsets, tracking, notifications, helm.'
+    labs=(applicationsets tracking notifications helm)
+    echo 'Starter bundle: four feature labs: applicationsets, tracking, notifications, helm.'
   elif [[ "$action" == all ]]; then
-    labs=(core applicationsets tracking notifications image-updater helm impersonation)
+    labs=(applicationsets tracking notifications image-updater helm impersonation)
     echo 'Applying labs without Git writes. Skipping integrity, hydrator, and promoter.'
   fi
   # Check every input before changing the cluster.
@@ -145,7 +144,7 @@ else
   fi
   for lab in "${labs[@]}"; do
     display=$lab
-    [[ "$display" != core ]] || display="prerequisite setup"
+    [[ "$display" != core ]] || display="lab prereqs"
     echo "Checking $display"
     "$cli" apply --dry-run=server -f "$output/$lab.yaml"
     if [[ "$action" != check ]]; then
@@ -155,7 +154,7 @@ else
     fi
   done
   if [[ "$action" != check ]]; then
-    [[ "$lab" != core ]] || lab=prerequisites
+    [[ "$lab" != core ]] || lab=prereqs
     echo "Applied resources; reconciliation may still be running. Inspect with: bash scripts/demo.sh observe $lab --output $output"
     echo 'No automatic wait or success assertion. Check Application conditions if health does not progress.'
   fi

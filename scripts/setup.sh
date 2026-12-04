@@ -10,7 +10,7 @@ if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   echo 'Optional flags install controllers, wait for readiness, or explicitly enable global impersonation.'
   echo '--enable-openshift-console-plugin enables the GitOps console plugin on OpenShift.'
   echo 'Configured GitHub App IDs load --github-key (default .demo-secrets/github-app.pem).'
-  echo 'Checks tools, renders settings, reuses or installs Argo CD, and applies prerequisite setup (namespaces, project, and permissions).'
+  echo 'Checks tools, renders settings, and reuses or installs Argo CD. Run demo.sh run prereqs before the labs.'
   exit 0
 fi
 for dependency in git helm jq curl; do
@@ -155,6 +155,7 @@ else
   echo "Inspect Ingress hosts: $cli get ingress -n $ns"
   echo "Login: use your existing credentials; for a new install: argocd admin initial-password -n $ns"
 fi
-echo "Next: bash scripts/demo.sh basic --output $output"
+echo "Next: bash scripts/demo.sh run prereqs --output $output"
+echo "Labs: bash scripts/demo.sh basic --output $output"
 echo "Then: bash scripts/demo.sh observe applicationsets --output $output"
 echo "Page: bash scripts/demo.sh page --output $output"

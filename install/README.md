@@ -11,7 +11,7 @@ Follow the [installation guide](../docs/2-install.md) in order. Run commands fro
 | [kubernetes/](kubernetes) | ConfigMap patches for the upstream Argo CD installation. Rendered and applied by the installer. |
 | [optional/](optional) | Rollout and terminal RBAC examples used in [walkthrough step 10](../docs/3-walkthrough.md#10-openshift-console-terminal-and-webhook-secrets). Review and apply separately. |
 
-Rendering uses the selected platform's files and the optional terminal RBAC example, writing them to `rendered/install/`. It excludes the OpenShift Subscription, which must be installed first, and the optional Rollout example. The installer applies the base configuration and prerequisite setup; the walkthrough enables optional features as needed.
+Rendering uses the selected platform's files and the optional terminal RBAC example, writing them to `rendered/install/`. It excludes the OpenShift Subscription, which must be installed first, and the optional Rollout example. The installer applies base configuration. Run `bash scripts/demo.sh run prereqs` separately before the labs.
 
 ## Existing or custom installations
 

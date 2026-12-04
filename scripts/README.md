@@ -1,15 +1,16 @@
 # Script shortcuts
 
-Run from the repository root after reusing or installing Argo CD with the [installation guide](../docs/2-install.md). `run LAB` automatically applies prerequisite setup before deploying a feature. The [walkthrough](../docs/3-walkthrough.md) explains each feature and its expected result.
+Run from the repository root after reusing or installing Argo CD with the [installation guide](../docs/2-install.md). Run `bash scripts/demo.sh run prereqs` once before the labs. The [walkthrough](../docs/3-walkthrough.md) explains each feature and its expected result.
 
 ## Commands
 
 | Goal | Command | Result |
 | --- | --- | --- |
-| Deploy one feature | `bash scripts/demo.sh run tracking` | Applies prerequisite setup plus tracking. Other deployed labs stay in place. |
+| Prepare labs | `bash scripts/demo.sh run prereqs` | Creates shared namespaces, project, and permissions. |
+| Deploy one feature | `bash scripts/demo.sh run tracking` | Applies only tracking. |
 | Learn about a feature | `bash scripts/demo.sh explain tracking` | Prints purpose, prerequisites, and expected evidence; works offline. |
 | Inspect a feature | `bash scripts/demo.sh observe tracking` | Reads current evidence; rerun while apps reconcile. |
-| List choices | `bash scripts/demo.sh list` | Lists feature names and `prerequisites` (the automatic setup bundle). |
+| List choices | `bash scripts/demo.sh list` | Lists feature names and `prereqs`. |
 | Inspect all apps | `bash scripts/demo.sh status` | Lists demo Applications, ApplicationSets, and projects. |
 | Remove the demo | `bash scripts/cleanup.sh` | Previews removal; add `--yes` to execute. [Options](../docs/4-cleanup.md). |
 
@@ -20,7 +21,7 @@ Substitute another feature name for `tracking`. Deploy commands run a server dry
 | Command | Purpose |
 | --- | --- |
 | `bash scripts/demo.sh check LAB` | Server dry-run of just that bundle. |
-| `bash scripts/demo.sh apply LAB` | Apply just that bundle when prerequisites already exist. Prefer `run LAB`. |
+| `bash scripts/demo.sh apply LAB` | Apply only that bundle. |
 | `bash scripts/demo.sh all` | Runs `basic` plus Image Updater and impersonation. Requires Image Updater; impersonation needs manual sync. Skips integrity, Hydrator, and Promoter; follow their [separate preparation](../docs/3-walkthrough.md). |
 
 ## Test the deployed page
@@ -40,7 +41,7 @@ bash scripts/setup.sh --config demo.local.yaml \
   --with-notifications --with-image-updater --with-promoter
 ```
 
-Setup installs or reuses Argo CD, applies prerequisites, and waits for controllers. The optional flags wait for Notifications and prepare Image Updater and Promoter, including serving certificates on OpenShift. These controllers can be installed before configuring GitHub credentials or a signing key. OpenShift base setup enables Notifications, Image Updater, and Source Hydrator through the selected ArgoCD resource. Add `--enable-impersonation` to explicitly change global impersonation on a reused instance; cleanup can restore its previous value.
+Setup installs or reuses Argo CD and waits for controllers. The optional flags wait for Notifications and prepare Image Updater and Promoter, including serving certificates on OpenShift. These controllers can be installed before configuring GitHub credentials or a signing key. OpenShift base setup enables Notifications, Image Updater, and Source Hydrator through the selected ArgoCD resource. Add `--enable-impersonation` to explicitly change global impersonation on a reused instance; cleanup can restore its previous value.
 
 On OpenShift, installation grants the current `oc whoami` user Argo CD `role:admin` and adds `preferred_username` to the RBAC scopes. Existing policy rules, scopes, and the default policy are preserved. Repeated setup does not duplicate the grant. Cleanup restores the saved configuration of a reused instance.
 
