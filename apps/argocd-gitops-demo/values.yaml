@@ -2,7 +2,7 @@
 # Argo CD reads Git; local edits alone do not update the cluster.
 # Most labs share these defaults; per-app Helm overrides take precedence.
 # Number of web pods per application.
-replicaCount: 1
+replicaCount: 2
 # Shown on the page; ApplicationSet loads values-<env>.yaml for each app.
 environment: demo
 # Shared page message. Override per environment in values-<env>.yaml.
