@@ -1,53 +1,70 @@
-# Scripts worth keeping
+# Script shortcuts
 
-Run commands from the repository root. The [installation guide](../docs/install.md) gives the full sequence. Apply lab YAML directly with `oc apply -f` (or `kubectl apply -f` on Kubernetes).
+Run from the repository root after reusing or installing Argo CD with the [installation guide](../docs/2-install.md). `run LAB` automatically applies prerequisite setup before deploying a feature. The [walkthrough](../docs/3-walkthrough.md) explains each feature and its expected result.
 
-| Script | Why it exists |
+## Commands
+
+| Goal | Command | Result |
+| --- | --- | --- |
+| Deploy one feature | `bash scripts/demo.sh run tracking` | Applies prerequisite setup plus tracking. Other deployed labs stay in place. |
+| Learn about a feature | `bash scripts/demo.sh explain tracking` | Prints purpose, prerequisites, and expected evidence; works offline. |
+| Inspect a feature | `bash scripts/demo.sh observe tracking` | Reads current evidence; rerun while apps reconcile. |
+| List choices | `bash scripts/demo.sh list` | Lists feature names and `prerequisites` (the automatic setup bundle). |
+| Inspect all apps | `bash scripts/demo.sh status` | Lists demo Applications, ApplicationSets, and projects. |
+| Remove the demo | `bash scripts/cleanup.sh` | Previews removal; add `--yes` to execute. [Options](../docs/4-cleanup.md). |
+
+Substitute another feature name for `tracking`. Deploy commands run a server dry-run before applying each bundle and stop on errors. They return before app reconciliation finishes; inspect sync and health afterwards. Reapplying updates the same resources.
+
+### Advanced commands
+
+| Command | Purpose |
 | --- | --- |
-| [cleanup.sh](cleanup.sh) | Previews or deletes demo resources and restores saved OpenShift instance settings. Use `--yes` to execute. |
-| [setup.sh](setup.sh) | Checks tools, renders settings, installs GitOps on OpenShift if needed, and runs the base installer. Prints UI/login commands. |
-| [render.sh](render.sh) | Configures ten lab bundles and platform settings consistently, including repository, revision, namespace, service accounts, GitHub IDs, and signing key. Runs locally. |
-| [demo.sh](demo.sh) | Lists labs, checks or applies a selected lab, applies labs without Git writes with `all`, and shows Application status. Chooses the cluster CLI from rendered settings. |
-| [install.sh](install.sh) | Handles the different OpenShift and upstream installation sequences, including API checks, default-instance configuration, scoped sync identities, readiness checks, configuration patches, and controller restarts. |
-| [configure-github.sh](configure-github.sh) | Creates three related Secrets using rendered settings and a local private-key file. Avoids repeating credential setup. |
-| [validate.sh](validate.sh) | Checks generated custom resources against pinned schemas and catches duplicate resources and unknown fields locally. |
+| `bash scripts/demo.sh check LAB` | Server dry-run of just that bundle. |
+| `bash scripts/demo.sh apply LAB` | Apply just that bundle when prerequisites already exist. Prefer `run LAB`. |
+| `bash scripts/demo.sh all` | Runs `basic` plus Image Updater and impersonation. Requires Image Updater; impersonation needs manual sync. Skips integrity, Hydrator, and Promoter; follow their [separate preparation](../docs/3-walkthrough.md). |
 
-Start with `bash scripts/setup.sh --config demo.local.yaml`. It accepts the renderer's options, including `--platform kubernetes` and `--output DIR`. With no options, it uses `demo.local.yaml` when present. OpenShift setup reuses the default instance and any existing GitOps Subscription; a new installation selects channel `gitops-1.22`. Kubernetes setup installs the pinned upstream bundle. Use the manual installation guide for an existing Kubernetes installation or a custom OpenShift operator configuration.
-
-For rendering without cluster changes:
+## Test the deployed page
 
 ```bash
-bash scripts/render.sh --repo-url "$REPO_URL" --revision "$REVISION"
-# Follow the installation guide before applying a lab.
-oc apply --dry-run=server -f rendered/applicationsets.yaml
-oc apply -f rendered/applicationsets.yaml
+bash scripts/demo.sh page
 ```
 
-Use `bash scripts/render.sh --help` for configuration flags. Each run starts with defaults; repeat all custom flags or save them in a YAML profile based on [demo.example.yaml](../demo.example.yaml). Pass `--config demo.local.yaml` on each render; explicit flags override the profile regardless of argument order. Unknown profile keys fail before output is written. Profiles contain settings only, never credentials.
+Uses `demo-dev` in namespace `demo-dev`: checks its OpenShift Route first, then its Ingress. Prints the deployed hostname and a `curl --fail --show-error` command with HTTP or HTTPS from the resource configuration. Open the URL or run that command; expect the page to show `dev` and your Git-managed message.
+
+This only discovers the endpoint; run the printed command to test access. If no hostname is found, wait for sync or [configure a Route/Ingress](../apps/README.md#view-the-page). Your testing machine needs DNS resolution and network access to the cluster router/controller. Add `--output DIR` for custom rendered settings.
+
+## Setup options
+
+```bash
+bash scripts/setup.sh --config demo.local.yaml --with-image-updater --with-promoter
+```
+
+Setup installs or reuses Argo CD, applies prerequisites, and waits for controllers. The optional flags prepare Image Updater and Promoter, including serving certificates on OpenShift. Add `--enable-impersonation` to explicitly change global impersonation on a reused instance; cleanup can restore its previous value.
+
+When both GitHub App IDs are configured, setup loads `.demo-secrets/github-app.pem` automatically. Use `--github-key FILE` for another location. It checks the IDs and key before cluster changes. App creation and signing-key selection are covered in the [installation guide](../docs/2-install.md).
+
+Setup loads `demo.local.yaml` automatically when present. Missing repository/revision values are inferred from `origin` and the current branch; profile values and explicit flags take priority. Direct `render.sh` calls still start from their documented defaults, so keep durable settings in your profile.
+
+## Configuration
+
+Save settings in a profile based on [demo.example.yaml](../demo.example.yaml); keep credentials out. Re-render after configuration or lab source changes:
 
 ```bash
 bash scripts/render.sh --config demo.local.yaml
-bash scripts/demo.sh all
-bash scripts/demo.sh check applicationsets
-bash scripts/demo.sh apply applicationsets
-bash scripts/demo.sh status
 ```
 
-After setup, `all` applies core, applicationsets, tracking, notifications, image-updater, helm, and impersonation in that order, with a server dry-run before each apply. It stops on the first error. Image Updater requires its controller and registry access and uses Argo CD write-back. Integrity is excluded because its walkthrough requires pushing signed commits; Hydrator and Promoter require Git write credentials. The command deploys resources; manual syncs and walkthrough experiments remain presenter steps.
+Rendering runs locally and does not push Git changes. Each run starts with defaults; always pass your profile. Explicit flags override it (`bash scripts/render.sh --help`). Edit [lab sources](../labs) for durable changes; generated output is overwritten.
 
-`--output DIR` selects a different folder for render, validate, and demo. Use that folder in apply commands, as the installer's second argument, and as the GitHub helper's first argument. Switching platforms in an existing output directory is rejected to avoid mixing installation files; use separate directories. `KUBECTL` overrides the cluster CLI executable for install, credentials, and demo commands.
+Setup remembers an automatically discovered instance in the output directory; explicit profile/CLI namespace settings override it. Pass `--output DIR` consistently to setup, render, demo, validation, and cleanup when using a custom folder. Use separate folders for different platforms. `KUBECTL` overrides the cluster CLI executable.
 
-## Internal helpers
+## Maintenance helpers
 
-These files support the scripts above; they are not extra demo steps:
+| Script | Purpose |
+| --- | --- |
+| [install-addons.sh](install-addons.sh) | Optional controller installation and readiness; invoked by installation, not a separate setup step. |
+| [install.sh](install.sh) | Platform installation internals; [installation notes](../install/README.md#existing-or-custom-installations). |
+| [configure-github.sh](configure-github.sh) | Creates related GitHub credential Secrets from settings and a local private key; [instructions](../docs/2-install.md#github-credentials). |
+| [validate.sh](validate.sh) | Checks rendered custom resources against pinned schemas; use `--download` once to cache schemas. |
+| [yaml.sh](yaml.sh), [render.jq](render.jq), [namespace-install.sh](namespace-install.sh), [schema.jq](schema.jq) | Internal parsing, substitution, namespace, and schema helpers. No extra demo steps. |
 
-- [yaml.sh](yaml.sh) reads/writes YAML using the existing Helm dependency. Used by rendering, installation, validation, and tests.
-- [render.jq](render.jq) substitutes known values and adjusts platform-specific fields while preserving ApplicationSet Go templates.
-- [namespace-install.sh](namespace-install.sh) updates upstream namespaces and ServiceAccount binding subjects together.
-- [schema.jq](schema.jq) converts CRD schemas into strict schemas for validation.
-
-The renderer writes `rendered/settings.json`, one `rendered/<lab>.yaml` per lab, and platform settings and optional terminal RBAC under `rendered/install/`. On OpenShift, notification ConfigMaps are converted to the Operator-owned NotificationsConfiguration API. Installation and credential setup also read the settings file.
-
-Local checks: `bash tests/test-demo.sh`. After rendering, run `bash scripts/validate.sh --download` once to cache schemas; later runs can omit `--download`.
-
-[Back to the demo](../README.md)
+Local checks: `bash tests/test-demo.sh`, `bash tests/test-setup.sh`, and `bash tests/test-cleanup.sh`.

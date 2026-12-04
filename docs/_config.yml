@@ -1,0 +1,13 @@
+title: Argo CD / OpenShift GitOps demo
+description: Hands-on GitOps labs for OpenShift and Kubernetes.
+theme: jekyll-theme-primer
+plugins:
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: false
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default

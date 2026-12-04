@@ -2,7 +2,8 @@
 platform: openshift
 repo_url: https://github.com/moosestack/argocd-gitops-demo.git
 revision: main
-# Namespace and instance default to openshift-gitops on OpenShift, argocd on Kubernetes.
+# Setup reuses a unique detected instance; if absent, defaults to openshift-gitops or argocd.
+# Set namespace (and instance for OpenShift) to choose an existing or new target.
 # namespace: custom-namespace
 # instance: openshift-gitops
 # Optional labs; keep private keys in .demo-secrets/, never in this file.

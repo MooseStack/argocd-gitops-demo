@@ -1,95 +1,82 @@
-# Application sources
+# Demo application
 
-Argo CD reads these files from the repository URL and revision you choose when rendering. Commit and push changes before expecting an Application to update.
+Most labs deploy the small nginx web app in [argocd-gitops-demo/](argocd-gitops-demo). The [config-only/](config-only) and [forbidden/](forbidden) sources are used for signature and permission experiments.
 
-| Folder | Purpose |
-| --- | --- |
-| [argocd-gitops-demo/](argocd-gitops-demo) | Helm chart for the small non-root web app used by most labs |
-| [config-only/](config-only) | A ConfigMap used by the impersonation and source integrity labs |
-| [forbidden/](forbidden) | A ServiceAccount that the impersonated identity must fail to create |
+## Change the page
 
-To change the web page or image, edit [argocd-gitops-demo/values.yaml](argocd-gitops-demo/values.yaml). The [env/](argocd-gitops-demo/env) files demonstrate Argo CD's Helm values-file glob support. Applications set their environment through Helm overrides.
+Edit [values.yaml](argocd-gitops-demo/values.yaml), commit, and push to the repo/branch in your demo profile. Argo CD reads Git. Page changes roll out new pods through a ConfigMap checksum.
 
-The Deployment includes a checksum of the page ConfigMap, so changing any page value triggers a pod rollout and refreshes the displayed content during the demo.
+| Setting | What it does | What to expect |
+| --- | --- | --- |
+| `message` | Text on the page | New text after Git sync and rollout |
+| `environment` | Environment label on the page | ApplicationSet overrides it with dev/stage/prod |
+| `replicaCount` | Web pod count per app | That many pods after sync |
+| `image.repository`, `image.tag` | Container to run | Image reference on the page and Deployment; image must be pullable |
+| `route.enabled` | OpenShift HTTP Route (default: true) | Generated public hostname when `route.host` is blank |
+| `ingress.enabled` | HTTP Ingress (default: false) | Needs controller, DNS, and `ingress.host`; disable Route on Kubernetes |
 
-## View the page over HTTP
+Application Helm overrides take precedence. The Helm glob lab overrides both message and environment using [env/](argocd-gitops-demo/env). Shared values affect every app that uses them.
 
-### OpenShift Route (automatic hostname)
+## View the page
 
-Enable a native HTTP Route in the application's Helm values (or `spec.source.helm.valuesObject` in its Argo CD Application):
-
-```yaml
-ingress:
-  enabled: false
-route:
-  enabled: true
-  host: ""
-```
-
-When `route.host` is blank, the chart omits the host field and OpenShift generates a hostname under the cluster's apps domain. You can instead set `route.host` to a custom hostname. Optional router annotations go in `route.annotations`. The Route forwards HTTP to the chart's Service on port 8080 without configuring TLS.
-
-For the [ApplicationSet](../labs/applicationsets.yaml), add these values under `spec.template.spec.source.helm.valuesObject`. Each application's Route gets its own generated hostname. Commit and push your changes, reapply the core lab to allow Route resources, update the ApplicationSet, and sync the applications. Find the URL after syncing:
+After the ApplicationSet apps are healthy:
 
 ```bash
-oc get route -n demo-dev
+bash scripts/demo.sh page
+```
+
+This prints the deployed dev Route/Ingress URL and a `curl --fail --show-error` command. Open that URL or run the printed command. Expect the page HTML with `dev` and your chart message. The router/controller must be reachable and DNS must resolve from your testing machine. If no hostname exists yet, wait for sync or configure exposure below.
+
+On OpenShift, the default Route also provides HTTP access:
+
+```bash
 oc get route demo-dev -n demo-dev -o jsonpath='http://{.spec.host}{"\n"}'
 ```
 
-Set `route.enabled: false` to stop rendering the Route. Argo CD removes an existing Route when pruning is enabled or you sync with prune selected. Route support is disabled by default and requires OpenShift; use Ingress on Kubernetes.
+Blank `route.host` lets OpenShift generate a unique hostname per app. A custom host must be unique per application. Routes do not configure TLS. Disable `route.enabled` to omit the Route; removing an existing one requires pruning during sync.
 
-### Kubernetes Ingress (explicit hostname)
-
-The chart supports a standard Kubernetes Ingress on both Kubernetes and OpenShift. Enable it in the application's Helm values (or `spec.source.helm.valuesObject` in its Argo CD Application):
+For Kubernetes, the renderer sets `route.enabled: false` in generated Applications. To expose HTTP through an installed Ingress controller, add per-app Helm values in the [lab source](../labs/applicationsets.yaml), then render and apply it again. Once synced, rerun `bash scripts/demo.sh page` to get its URL:
 
 ```yaml
+# Under spec.template.spec.source.helm.valuesObject for the ApplicationSet:
+route:
+  enabled: false
 ingress:
   enabled: true
-  className: openshift-default
-  host: demo-dev.apps.your-cluster.example.com
+  className: nginx
+  host: 'demo-{{ .env }}.example.com'
 ```
 
-On Kubernetes, use your installed controller's IngressClass instead; list available classes with `kubectl get ingressclass`. You need a running Ingress controller. You can leave `className` empty if the cluster has a default class. On OpenShift, use `openshift-default` and a hostname under your cluster's apps domain (`oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}'`). OpenShift creates a managed Route from the Ingress.
+Use your controller's IngressClass (`kubectl get ingressclass`) and point each hostname at it in DNS. OpenShift's class is usually `openshift-default`. Ingress serves HTTP without TLS; optional controller annotations go in `ingress.annotations`.
 
-Point the hostname's DNS record at the ingress controller, then open `http://demo-dev.apps.your-cluster.example.com/`. The Ingress forwards `/` to the chart's Service on port 8080 and does not configure TLS. Optional controller settings go in `ingress.annotations`.
+After saving the lab source, apply the configuration and discover the deployed URL:
 
-Use a unique hostname for each application/environment. For the [ApplicationSet](../labs/applicationsets.yaml), add the values under `spec.template.spec.source.helm.valuesObject`, using a host such as `demo-{{ .env }}.apps.your-cluster.example.com`. Commit and push your changes, reapply the core lab to allow Ingress resources, and update the ApplicationSet before syncing the applications. Ingress is disabled by default until you supply a hostname.
+```bash
+bash scripts/render.sh --config demo.local.yaml
+bash scripts/demo.sh run applicationsets
+# After the apps have synced:
+bash scripts/demo.sh page
+```
+
+**Expect:** the command prints your dev hostname and an HTTP test command. A missing hostname means exposure has not synced or is not configured. A DNS/connection error means the hostname or cluster entry point is unreachable; an HTTP error requires checking the Route/Ingress backend and app readiness.
+
 
 ## Build and publish the UBI nginx image
 
-The [Containerfile](../container/Containerfile) builds on Red Hat's `registry.access.redhat.com/hi/nginx:1.30` image. The demo publishes the mutable `latest` tag, which Image Updater tracks by digest. It serves HTTP on port 8080, logs to stdout/stderr, and keeps runtime files in `/tmp` for arbitrary non-root OpenShift UIDs. The chart mounts its page at `/usr/share/nginx/html`; the notification sink replaces `/etc/nginx/conf.d` with its own configuration.
-
-From the repository root, build and publish the initial image before deploying the labs:
+The [Containerfile](../container/Containerfile) builds a non-root nginx image serving port 8080. Publish the image configured in the chart before deploying if it is not already available. You need push access to the chosen repository:
 
 ```bash
-podman build -f container/Containerfile -t docker.io/moosestack/argocd-gitops-demo:latest .
 podman login docker.io
+podman build -f container/Containerfile -t docker.io/moosestack/argocd-gitops-demo:latest .
+podman run --rm --user 10001:0 --cap-drop=ALL --security-opt=no-new-privileges \
+  docker.io/moosestack/argocd-gitops-demo:latest -t
 podman push docker.io/moosestack/argocd-gitops-demo:latest
 ```
 
-Make the Docker Hub repository public for anonymous cluster pulls, or configure image pull credentials in each demo namespace and registry credentials for Image Updater. Build for the cluster's CPU architecture; publish a multi-architecture manifest if the cluster uses multiple architectures.
+**Expect:** nginx config validation succeeds, then the push reports a digest. Make the repository public or configure cluster pull credentials and Image Updater registry credentials. Build for the cluster's CPU architecture.
 
-Smoke-test locally before pushing (the arbitrary UID and dropped capabilities match the cluster's restrictions):
+Using your own registry? Replace the image reference in these commands, [chart values](argocd-gitops-demo/values.yaml), [Image Updater lab](../labs/image-updater.yaml), and [notification receiver](../labs/notifications.yaml). Commit and push sources; render and reapply changed labs.
 
-```bash
-podman run --rm --user 10001:0 --cap-drop=ALL --security-opt=no-new-privileges \
-  docker.io/moosestack/argocd-gitops-demo:latest -t
-podman run --rm --name gitops-demo-web --user 10001:0 --cap-drop=ALL \
-  --security-opt=no-new-privileges -p 8080:8080 \
-  docker.io/moosestack/argocd-gitops-demo:latest
-# In another terminal:
-curl --fail http://127.0.0.1:8080/
-# Stop the foreground container with Ctrl-C.
-```
+For **Image Updater**, first wait for its initial digest override. Then change an image input such as [container/index.html](../container/index.html), rebuild, and push the same `latest` tag. Expect a new `latest@sha256:…` override and rollout after polling. Keep the chart tag at `latest`. Editing the chart's message changes the mounted page, not the image digest; the mounted page also hides the image's bundled HTML.
 
-For the Image Updater lab, publish `latest` and wait for the initial deployment and digest override. Then change an image input, such as the text in [container/index.html](../container/index.html), and repeat the build and push commands with the same `latest` tag. The `digest` strategy detects the changed registry digest and writes a Helm tag override such as `latest@sha256:…`, which triggers an automatic rollout. Keep the chart's tag at `latest`. Changing only the chart's ConfigMap does not change the container image digest.
-
-Check the chart locally from the repository root:
-
-```bash
-helm lint apps/argocd-gitops-demo
-helm template demo apps/argocd-gitops-demo
-```
-
-These changes can affect several labs at once. Run the walkthrough's failure experiments before starting promotion, or use a separate demo branch.
-
-[Back to the demo](../README.md) · [Walkthrough](../docs/walkthrough.md)
+Check the chart locally with `helm lint apps/argocd-gitops-demo`. [Return to the walkthrough](../docs/3-walkthrough.md).

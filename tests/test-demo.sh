@@ -56,9 +56,16 @@ for platform in kubernetes openshift; do
     read_yaml "$out/notifications.yaml" | jq -e 'any(.[]; .kind == "ConfigMap" and .metadata.name == "argocd-notifications-cm")' >/dev/null
   fi
   read_yaml "$out/applicationsets.yaml" | jq -e --arg repo "$repo" '
-    .[0].spec | (.strategy.rollingSync.steps | length) == 3 and .template.spec.source.path == "apps/argocd-gitops-demo" and
+    .[0] | select(.apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet") | .spec | (.strategy.rollingSync.steps | length) == 3 and .template.spec.source.path == "apps/argocd-gitops-demo" and
     (.template.spec | has("syncPolicy") | not) and .template.metadata.name == "demo-{{ .env }}" and
     .template.spec.source.repoURL == $repo and .template.spec.source.targetRevision == "feature/demo"' >/dev/null
+  if [[ "$platform" == kubernetes ]]; then
+    jq -e 'all(.[];
+      if .kind == "ApplicationSet" then .spec.template.spec.source.helm.valuesObject.route.enabled == false
+      elif .kind == "Application" and .spec.source.path == "apps/argocd-gitops-demo" then .spec.source.helm.valuesObject.route.enabled == false
+      elif .kind == "Application" and .spec.sourceHydrator != null then .spec.sourceHydrator.drySource.helm.valuesObject.route.enabled == false
+      else true end)' "$work/all.json" >/dev/null
+  fi
   read_yaml "$out/impersonation.yaml" | jq -e '
     any(.[]; .kind == "AppProject" and (.spec.namespaceResourceWhitelist | index({group:"",kind:"ServiceAccount"})) != null) and
     any(.[]; .kind == "Role" and .metadata.name == "demo-configmap-writer" and .rules[0].resources == ["configmaps"] and (.rules[0].verbs | index("*") | not))' >/dev/null
@@ -96,13 +103,38 @@ if bash scripts/render.sh --config "$work/bad-profile.yaml" --output "$work/inva
 cat > "$work/cluster-cli" <<'BASH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
+if [[ "$1 $2" == 'get route' || "$1 $2" == 'get ingress' ]]; then
+  if [[ "${DEMO_TEST_ENDPOINT_ERROR:-0}" == 1 ]]; then echo 'API unavailable' >&2; exit 1; fi
+  if [[ "$2" == route ]]; then printf '%s\n' "${DEMO_TEST_ROUTE:-}";
+  else printf '%s\n' "${DEMO_TEST_INGRESS:-}"; fi
+fi
+if [[ "$1 $2 $3" == 'get cm argocd-cm' ]]; then
+  printf '%s' "${DEMO_TEST_IMPERSONATION:-true}"
+fi
 if [[ "$*" == *--dry-run=server* && "${DEMO_TEST_FAIL:-0}" == 1 ]]; then exit 1; fi
+if [[ "$*" == 'auth can-i create serviceaccounts '* ]]; then
+  if [[ "${DEMO_TEST_RBAC_ERROR:-0}" == 1 ]]; then echo 'API unavailable' >&2; exit 1; fi
+  echo no; exit 1
+fi
 if [[ -n "${DEMO_TEST_FAIL_LAB:-}" && "$*" == *"/$DEMO_TEST_FAIL_LAB.yaml" ]]; then exit 1; fi
 BASH
 chmod +x "$work/cluster-cli"
 export KUBECTL="$work/cluster-cli" DEMO_TEST_LOG="$work/commands"
 bash scripts/demo.sh list | sort > "$work/labs"
 [[ $(wc -l < "$work/labs") == 10 ]]
+grep -qx prerequisites "$work/labs"
+if grep -qx core "$work/labs"; then exit 1; fi
+bash scripts/demo.sh explain prerequisites --output "$work/not-rendered" | grep -q 'Prerequisite setup'
+# New name and legacy name both apply the same prerequisite resources once.
+bash scripts/demo.sh run prerequisites --output "$work/profile" > "$work/prerequisites.log"
+[[ $(wc -l < "$DEMO_TEST_LOG") == 3 ]]
+grep -q "^apply -f $work/profile/core.yaml$" "$DEMO_TEST_LOG"
+grep -q 'Applying prerequisite setup' "$work/prerequisites.log"
+cp "$DEMO_TEST_LOG" "$work/prerequisite-commands"
+: > "$DEMO_TEST_LOG"
+bash scripts/demo.sh run core --output "$work/profile" > /dev/null
+cmp "$work/prerequisite-commands" "$DEMO_TEST_LOG"
+: > "$DEMO_TEST_LOG"
 bash scripts/demo.sh apply tracking --output "$work/profile"
 [[ $(wc -l < "$DEMO_TEST_LOG") == 3 ]]
 sed -n '2p' "$DEMO_TEST_LOG" | grep -q 'apply --dry-run=server'
@@ -115,16 +147,21 @@ if bash scripts/demo.sh apply ../tracking --output "$work/profile"; then exit 1;
 bash scripts/demo.sh all --output "$work/profile"
 {
   echo 'config current-context'
+  echo 'get cm argocd-cm -n flag-wins -o jsonpath={.data.application\.sync\.impersonation\.enabled}'
   for lab in core applicationsets tracking notifications image-updater helm impersonation; do
     echo "apply --dry-run=server -f $work/profile/$lab.yaml"
     echo "apply -f $work/profile/$lab.yaml"
   done
 } > "$work/expected-all"
 cmp "$work/expected-all" "$DEMO_TEST_LOG"
+# Do not run the RBAC boundary experiment with impersonation disabled.
+: > "$DEMO_TEST_LOG"
+if DEMO_TEST_IMPERSONATION=false bash scripts/demo.sh run impersonation --output "$work/profile"; then exit 1; fi
+if grep -q '^apply ' "$DEMO_TEST_LOG"; then exit 1; fi
 # A failure midway through the batch must prevent all later applies.
 : > "$DEMO_TEST_LOG"
 if DEMO_TEST_FAIL_LAB=tracking bash scripts/demo.sh all --output "$work/profile"; then exit 1; fi
-head -n 6 "$work/expected-all" > "$work/expected-failure"
+head -n 7 "$work/expected-all" > "$work/expected-failure"
 cmp "$work/expected-failure" "$DEMO_TEST_LOG"
 # Missing inputs fail before the first apply, even when an earlier lab exists.
 mkdir "$work/incomplete"
@@ -132,6 +169,57 @@ cp "$work/profile/settings.json" "$work/profile/core.yaml" "$work/incomplete/"
 : > "$DEMO_TEST_LOG"
 if bash scripts/demo.sh all --output "$work/incomplete"; then exit 1; fi
 [[ $(wc -l < "$DEMO_TEST_LOG") == 1 ]]
+# Guided commands retain failure handling and keep observations read-only.
+: > "$DEMO_TEST_LOG"
+bash scripts/demo.sh explain hydrator --output "$work/not-rendered" | grep -q 'Git write credentials'
+[[ ! -s "$DEMO_TEST_LOG" ]]
+bash scripts/demo.sh run tracking --output "$work/profile"
+{
+  echo 'config current-context'
+  for lab in core tracking; do
+    echo "apply --dry-run=server -f $work/profile/$lab.yaml"
+    echo "apply -f $work/profile/$lab.yaml"
+  done
+} > "$work/expected-run"
+cmp "$work/expected-run" "$DEMO_TEST_LOG"
+: > "$DEMO_TEST_LOG"
+bash scripts/demo.sh basic --output "$work/profile"
+{
+  echo 'config current-context'
+  for lab in core applicationsets tracking notifications helm; do
+    echo "apply --dry-run=server -f $work/profile/$lab.yaml"
+    echo "apply -f $work/profile/$lab.yaml"
+  done
+} > "$work/expected-basic"
+cmp "$work/expected-basic" "$DEMO_TEST_LOG"
+: > "$DEMO_TEST_LOG"
+for lab in applicationsets tracking notifications image-updater helm impersonation integrity hydrator promoter core; do
+  bash scripts/demo.sh observe "$lab" --output "$work/profile"
+done
+if grep -Eq '^(apply|patch|delete) ' "$DEMO_TEST_LOG"; then exit 1; fi
+grep -Fq 'get configmap demo-tracking-page -n demo-dev -o jsonpath={.metadata.annotations.argocd\.argoproj\.io/tracking-id}' "$DEMO_TEST_LOG"
+if DEMO_TEST_RBAC_ERROR=1 bash scripts/demo.sh observe impersonation --output "$work/profile"; then exit 1; fi
+: > "$DEMO_TEST_LOG"
+# Discover actual hosts and protocol without creating resources or forwarding ports.
+DEMO_TEST_ROUTE='{"spec":{"host":"dev.apps.example.test","path":"/"}}'   bash scripts/demo.sh page --output "$work/openshift-defaults" > "$work/page.log"
+grep -q '^http://dev.apps.example.test/$' "$work/page.log"
+grep -q '^curl --fail --show-error http://dev.apps.example.test/$' "$work/page.log"
+DEMO_TEST_ROUTE='{"spec":{"host":"secure.apps.example.test","tls":{"termination":"edge"},"path":"/demo"}}'   bash scripts/demo.sh page --output "$work/openshift-defaults" > "$work/page.log"
+grep -q '^https://secure.apps.example.test/demo$' "$work/page.log"
+export DEMO_TEST_INGRESS='{"spec":{"tls":[{"hosts":["dev.example.test"]}],"rules":[{"host":"dev.example.test","http":{"paths":[{"path":"/"}]}},{"host":"plain.example.test","http":{"paths":[{"path":"/demo"}]}}]}}'
+# OpenShift falls back to Ingress when the Route is absent.
+bash scripts/demo.sh page --output "$work/openshift-defaults" > "$work/page.log"
+grep -q '^https://dev.example.test/$' "$work/page.log"
+grep -q '^http://plain.example.test/demo$' "$work/page.log"
+: > "$DEMO_TEST_LOG"
+bash scripts/demo.sh page --output "$work/profile" > "$work/page.log"
+grep -q '^https://dev.example.test/$' "$work/page.log"
+if grep -Eq '^(port-forward|apply|patch|create|delete|get route) ' "$DEMO_TEST_LOG"; then exit 1; fi
+unset DEMO_TEST_INGRESS
+if bash scripts/demo.sh page --output "$work/profile" > "$work/page.log" 2>&1; then exit 1; fi
+grep -q 'No Route/Ingress hostname found' "$work/page.log"
+if DEMO_TEST_ENDPOINT_ERROR=1 bash scripts/demo.sh page --output "$work/profile" > "$work/page.log" 2>&1; then exit 1; fi
+grep -q 'API unavailable' "$work/page.log"
 unset KUBECTL DEMO_TEST_LOG
 # Reject a second OpenShift instance before applying its CR or core resources.
 cat > "$work/conflicting-cli" <<'BASH'
@@ -152,7 +240,7 @@ printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
 if [[ "$1 $2 $3" == 'get argocd -n' ]]; then
   echo '{"items":[{"metadata":{"name":"openshift-gitops"}}]}'
 elif [[ "$1 $2" == 'get argocd' ]]; then
-  echo '{"apiVersion":"argoproj.io/v1beta1","kind":"ArgoCD","metadata":{"name":"openshift-gitops","namespace":"openshift-gitops","uid":"default-test"},"spec":{"sso":{"provider":"dex"}}}'
+  echo '{"apiVersion":"argoproj.io/v1beta1","kind":"ArgoCD","metadata":{"name":"openshift-gitops","namespace":"openshift-gitops","uid":"default-test"},"spec":{"sso":{"provider":"dex"},"sourceNamespaces":["existing-team"],"applicationSet":{"sourceNamespaces":["existing-team"],"extraCommandArgs":["--loglevel=debug"]},"notifications":{"sourceNamespaces":["existing-team"]},"rbac":{"policy":"g, real-admins, role:admin"}}}'
 elif [[ "$1 $2" == 'patch argocd' ]]; then
   while (($#)); do
     if [[ "$1" == --patch-file ]]; then cp "$2" "$DEMO_TEST_PATCH"; break; fi
@@ -164,8 +252,9 @@ chmod +x "$work/default-cli"
 KUBECTL="$work/default-cli" DEMO_TEST_LOG="$work/default-commands" DEMO_TEST_PATCH="$work/default-patch.json" \
   bash scripts/install.sh openshift "$work/openshift-defaults"
 jq -e 'keys == ["spec"] and .spec.imageUpdater.enabled == true and (.spec | has("sso") | not) and
-  (.spec.rbac.policy | contains("g, admin, role:admin") and contains("g, cluster-admin, role:admin")) and
-  .spec.rbac.scopes == "[groups, preferred_username]"' "$work/default-patch.json" >/dev/null
+  (.spec | has("rbac") | not) and (.spec | has("extraConfig") | not) and
+  .spec.sourceNamespaces == ["demo-team","existing-team"] and
+  .spec.applicationSet.extraCommandArgs == ["--enable-progressive-syncs","--loglevel=debug"]' "$work/default-patch.json" >/dev/null
 if grep -q 'apply -f .*install/argocd.yaml' "$work/default-commands"; then exit 1; fi
 cat <<'YAML' | bash scripts/namespace-install.sh tenant-argocd | jq -e '
   .items[0].subjects[0].namespace == "tenant-argocd" and (.items[0].subjects[1] | has("namespace") | not) and
@@ -188,6 +277,11 @@ helm template contract apps/argocd-gitops-demo -f apps/argocd-gitops-demo/env/10
   bash scripts/yaml.sh json | jq -e '
     any(.[]; .kind == "Deployment" and .spec.template.spec.securityContext.runAsNonRoot == true and (.spec.template.spec.securityContext | has("runAsUser") | not)) and
     any(.[]; .kind == "ConfigMap" and (.data["index.html"] | contains("glob-values")))' >/dev/null
+# Page values are visible and escaped as text rather than HTML markup.
+helm template contract apps/argocd-gitops-demo --set-string 'message=<b>hello</b>' --set environment=test-env |
+  bash scripts/yaml.sh json | jq -e '
+    any(.[]; .kind == "ConfigMap" and
+      (.data["index.html"] | contains("&lt;b&gt;hello&lt;/b&gt;") and contains("test-env") and contains("docker.io/moosestack/argocd-gitops-demo:latest")))' >/dev/null
 helm lint apps/argocd-gitops-demo
 # Every page input must change the pod checksum, including image and environment.
 page_checksum() {

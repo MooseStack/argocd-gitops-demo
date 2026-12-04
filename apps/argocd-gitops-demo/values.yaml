@@ -1,9 +1,17 @@
+# Page settings: edit, commit, and push to the branch in demo.local.yaml.
+# Argo CD reads Git; local edits alone do not update the cluster.
+# Most labs share these defaults; per-app Helm overrides take precedence.
+# Number of web pods per application.
 replicaCount: 1
+# Shown on the page; ApplicationSet overrides this with dev/stage/prod.
 environment: demo
+# Shown on the page. A change rolls out new pods after sync.
 message: Welcome to the GitOps argocd-gitops-demo
+# Image Updater watches latest by digest; publishing a new image triggers its lab.
 image:
   repository: docker.io/moosestack/argocd-gitops-demo
   tag: "latest"
+# Kubernetes: needs an Ingress controller, hostname, and route.enabled: false.
 ingress:
   enabled: false
   # Set your cluster's IngressClass, e.g. openshift-default on OpenShift.
@@ -11,6 +19,8 @@ ingress:
   # Required when enabled. Use a different hostname for each deployed app.
   host: ""
   annotations: {}
+# OpenShift HTTP URL. Blank host gets a generated hostname.
+# Disable on Kubernetes; the renderer does this for generated lab Applications.
 route:
   enabled: true
   # OpenShift only. Leave blank for an automatically generated hostname.

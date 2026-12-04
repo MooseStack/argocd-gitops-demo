@@ -27,6 +27,14 @@ case "$1 $2" in
       printf '%s\n' applications.argoproj.io applicationsets.argoproj.io appprojects.argoproj.io imageupdaters.argocd-image-updater.argoproj.io promotionstrategies.promoter.argoproj.io
     fi;;
   'delete applicationsets.argoproj.io') [[ "${CLEANUP_TEST_FAIL:-0}" == 0 ]];;
+  'get cm')
+    printf '{"metadata":{"name":"%s","namespace":"argocd","uid":"%s","resourceVersion":"123"},"data":{"application.namespaces":"demo-team,existing-team","applicationsetcontroller.enable.progressive.syncs":"true","notificationscontroller.selfservice.enabled":"false","unrelated":"changed-after-setup"}}\n' "$3" "${CLEANUP_TEST_CM_UID:-cmd-uid}";;
+  'get statefulset') echo statefulset.apps/argocd-application-controller;;
+  'patch cm')
+    while (($#)); do
+      if [[ "$1" == --patch-file ]]; then cp "$2" "$CLEANUP_TEST_CM_PATCH"; break; fi
+      shift
+    done;;
   'patch argocd')
     while (($#)); do
       if [[ "$1" == --patch-file ]]; then cp "$2" "$CLEANUP_TEST_PATCH"; break; fi
@@ -62,4 +70,20 @@ mv "$work/settings.json" "$work/rendered/settings.json"
 : > "$CLEANUP_TEST_LOG"
 bash scripts/cleanup.sh --yes --output "$work/rendered" > /dev/null
 if grep -q '^patch argocd' "$CLEANUP_TEST_LOG"; then exit 1; fi
+# Reused upstream settings restore only demo edits, preserving later user edits.
+cat > "$work/rendered/.cleanup/argocd-cmd-params-cm-before.json" <<'JSON'
+{"metadata":{"name":"argocd-cmd-params-cm","namespace":"argocd","uid":"cmd-uid"},"data":{"application.namespaces":"existing-team"}}
+JSON
+cat > "$work/rendered/.cleanup/argocd-cmd-params-cm-applied.json" <<'JSON'
+{"data":{"application.namespaces":"demo-team,existing-team","applicationsetcontroller.enable.progressive.syncs":"true","notificationscontroller.selfservice.enabled":"true"}}
+JSON
+export CLEANUP_TEST_CM_PATCH="$work/restore-cm.json"
+: > "$CLEANUP_TEST_LOG"
+bash scripts/cleanup.sh --yes --output "$work/rendered" > /dev/null
+jq -e 'any(.[]; .op == "add" and .path == "/data/application.namespaces" and .value == "existing-team") and
+  any(.[]; .op == "remove" and .path == "/data/applicationsetcontroller.enable.progressive.syncs") and
+  all(.[]; .path != "/data/unrelated" and .path != "/data/notificationscontroller.selfservice.enabled")' "$CLEANUP_TEST_CM_PATCH" >/dev/null
+: > "$CLEANUP_TEST_LOG"
+if CLEANUP_TEST_CM_UID=other-instance bash scripts/cleanup.sh --yes --output "$work/rendered" > /dev/null 2>&1; then exit 1; fi
+if grep -q '^delete\|^patch' "$CLEANUP_TEST_LOG"; then exit 1; fi
 echo 'Cleanup checks passed (mock cluster).'

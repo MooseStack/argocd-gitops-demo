@@ -28,7 +28,9 @@ data:
         <div class="status">● Deployment healthy</div>
         <h1>MooseStack<br>Argo CD GitOps demo</h1>
         <p>Delivered continuously through GitOps, mounted from a ConfigMap, and served by nginx.</p>
-        <p>test1</p>
+        <p>{{ .Values.message | html }}</p>
+        <p>Environment: {{ .Values.environment | html }}</p>
+        <p>Image: {{ .Values.image.repository | html }}:{{ .Values.image.tag | html }}</p>
         <div class="tags">ArgoCD · Kubernetes</div>
         <footer><a href="https://github.com/MooseStack/argocd-gitops-demo" target="_blank" rel="noopener">View source on GitHub</a></footer>
       </main>

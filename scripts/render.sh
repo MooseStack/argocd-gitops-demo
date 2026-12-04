@@ -45,6 +45,13 @@ while (($#)); do
   printf -v "$variable" '%s' "$1"; shift
 done
 [[ "$platform" == openshift || "$platform" == kubernetes ]] || { echo 'Invalid platform' >&2; exit 1; }
+# Keep an auto-discovered installation selected across later profile renders.
+if [[ -z "$namespace" && -z "$instance" && -f "$output/.discovered-target.json" ]]; then
+  if [[ $(jq -er .platform "$output/.discovered-target.json") == "$platform" ]]; then
+    namespace=$(jq -er .namespace "$output/.discovered-target.json")
+    instance=$(jq -er .instance "$output/.discovered-target.json")
+  fi
+fi
 if [[ -z "$namespace" ]]; then
   if [[ "$platform" == openshift ]]; then namespace=openshift-gitops; else namespace=argocd; fi
 fi
@@ -80,4 +87,4 @@ for source in "$root"/labs/*.yaml "$root"/install/"$platform"/*.yaml "$root"/ins
     jq --slurpfile settings "$output/settings.json" -f "$root/scripts/render.jq" |
     bash "$root/scripts/yaml.sh" yaml > "$target"
 done
-echo "Rendered 10 labs for $platform into $output"
+echo "Rendered prerequisite setup and 9 feature bundles for $platform into $output"

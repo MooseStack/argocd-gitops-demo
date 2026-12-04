@@ -46,7 +46,7 @@ done
 baseline="$output/.cleanup/argocd-before.json"
 current=''
 if [[ "$platform" == openshift ]] && ! $keep_config; then
-  [[ -f "$baseline" ]] || { echo 'Missing saved Argo CD settings. Use --keep-config to remove workloads only; see docs/cleanup.md.' >&2; exit 1; }
+  [[ -f "$baseline" ]] || { echo 'Missing saved Argo CD settings. Use --keep-config to remove workloads only; see docs/4-cleanup.md.' >&2; exit 1; }
   current=$("$cli" get argocd "$instance" -n "$ns" --ignore-not-found -o json)
   if [[ -n "$current" ]]; then
     jq -e --arg ns "$ns" --arg instance "$instance" --argjson current "$current" '
@@ -54,6 +54,18 @@ if [[ "$platform" == openshift ]] && ! $keep_config; then
       echo 'Saved settings do not match this Argo CD instance. Stopping before deletion.' >&2; exit 1;
     }
   fi
+fi
+# Validate saved ConfigMaps before deleting workloads on reused upstream instances.
+if [[ "$platform" == kubernetes ]] && ! $keep_config; then
+  for name in argocd-cm argocd-cmd-params-cm; do
+    baseline_cm="$output/.cleanup/$name-before.json"
+    [[ -f "$baseline_cm" ]] || continue
+    object=$("$cli" get cm "$name" -n "$ns" -o json)
+    jq -e --arg ns "$ns" --arg name "$name" --argjson current "$object" '
+      .metadata.namespace == $ns and .metadata.name == $name and .metadata.uid == $current.metadata.uid' "$baseline_cm" >/dev/null || {
+      echo "Saved settings do not match ConfigMap $name. Stopping before deletion." >&2; exit 1;
+    }
+  done
 fi
 if $local_files; then
   # Only remove generated directories inside this checkout, never arbitrary output paths.
@@ -96,7 +108,38 @@ if [[ -n "$current" ]]; then
   printf '%s\n' "$patch" > "$work/restore-argocd.json"
   run "$cli" patch argocd "$instance" -n "$ns" --type=json --patch-file "$work/restore-argocd.json"
 fi
-if [[ "$platform" == openshift ]] && $keep_config; then
+if [[ "$platform" == kubernetes ]] && ! $keep_config; then
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  restored=false
+  for name in argocd-cm argocd-cmd-params-cm; do
+    baseline_cm="$output/.cleanup/$name-before.json"
+    applied_cm="$output/.cleanup/$name-applied.json"
+    [[ -f "$baseline_cm" && -f "$applied_cm" ]] || continue
+    "$cli" get cm "$name" -n "$ns" -o json > "$work/current.json"
+    # Only undo demo values that have not been edited again since setup.
+    jq -n --slurpfile before "$baseline_cm" --slurpfile applied "$applied_cm" --slurpfile current "$work/current.json" '
+      $before[0] as $before | $applied[0].data as $applied | $current[0] as $current |
+      [{op:"test",path:"/metadata/uid",value:$before.metadata.uid},
+       {op:"test",path:"/metadata/resourceVersion",value:$current.metadata.resourceVersion}] +
+      [($applied | keys[]) as $key |
+        select($current.data[$key] == $applied[$key]) |
+        ($key | gsub("~";"~0") | gsub("/";"~1")) as $escaped |
+        if $before.data | has($key) then
+          {op:"add",path:("/data/" + $escaped),value:$before.data[$key]}
+        else {op:"remove",path:("/data/" + $escaped)} end]' > "$work/restore-cm.json"
+    if jq -e 'length > 2' "$work/restore-cm.json" >/dev/null; then
+      run "$cli" patch cm "$name" -n "$ns" --type=json --patch-file "$work/restore-cm.json"
+      restored=true
+    fi
+  done
+  if $restored; then
+    controller=$("$cli" get statefulset argocd-application-controller -n "$ns" --ignore-not-found -o name)
+    if [[ -z "$controller" ]]; then controller=deployment/argocd-application-controller; fi
+    run "$cli" rollout restart -n "$ns" deployment/argocd-server deployment/argocd-applicationset-controller deployment/argocd-notifications-controller "$controller"
+  fi
+fi
+if $keep_config; then
   echo 'Instance settings and webhook Secret retained (--keep-config).'
 else
   run "$cli" delete secret demo-github-webhook -n "$ns" --ignore-not-found

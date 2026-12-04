@@ -28,6 +28,13 @@ map(strings($s; $controller; $prefix) |
     } | del(.data)
   else . end |
   if .kind == "Namespace" and $s.platform == "kubernetes" then del(.metadata.labels["argocd.argoproj.io/managed-by"]) else . end |
+  # The chart defaults to OpenShift Routes; upstream clusters have no Route API.
+  if $s.platform == "kubernetes" then
+    if .kind == "ApplicationSet" then .spec.template.spec.source.helm.valuesObject.route.enabled = false
+    elif .kind == "Application" and .spec.source.path == "apps/argocd-gitops-demo" then .spec.source.helm.valuesObject.route.enabled = false
+    elif .kind == "Application" and .spec.sourceHydrator != null then .spec.sourceHydrator.drySource.helm.valuesObject.route.enabled = false
+    else . end
+  else . end |
   if .kind == "ArgoCD" then .metadata.name = $s.instance else . end |
   if .kind == "ScmProvider" then .spec.github.appID = $s.github_app_id | .spec.github.installationID = $s.github_installation_id else . end |
   if .kind == "GitRepository" then

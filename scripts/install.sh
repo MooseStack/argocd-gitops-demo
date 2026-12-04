@@ -6,6 +6,17 @@ output="${2:-rendered}"
   echo "Usage: $0 kubernetes|openshift [rendered-directory]" >&2
   exit 1
 }
+with_image_updater=false with_promoter=false enable_impersonation=false
+if (($# >= 2)); then shift 2; elif (($#)); then shift; fi
+while (($#)); do
+  case "$1" in
+    --with-image-updater) with_image_updater=true;;
+    --with-promoter) with_promoter=true;;
+    --enable-impersonation) enable_impersonation=true;;
+    *) echo "Unknown installation option: $1" >&2; exit 1;;
+  esac
+  shift
+done
 cli="${KUBECTL:-}"
 if [[ -z "$cli" ]]; then
   if [[ "$platform" == openshift ]]; then cli=oc; else cli=kubectl; fi
@@ -18,18 +29,94 @@ if [[ "$platform" != "$configured" ]]; then
   exit 1
 fi
 "$cli" config current-context
+# Never claim unrelated namespaces or the shared project named demo.
+for namespace in demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified; do
+  existing=$("$cli" get namespace "$namespace" --ignore-not-found -o json)
+  if [[ -n "$existing" ]] && ! jq -e '.metadata.labels["demo.gitops/part-of"] == "argocd-gitops-demo"' <<< "$existing" >/dev/null; then
+    echo "Namespace $namespace already exists without the demo label. Choose unused demo namespace names before proceeding." >&2
+    exit 1
+  fi
+done
+# An absent CRD on a new cluster is handled after installation; other API errors propagate.
+resources=$("$cli" api-resources -o name)
+if [[ $'\n'"$resources"$'\n' == *$'\napplications.argoproj.io\n'* ]]; then
+  project=$("$cli" get appproject demo -n "$ns" --ignore-not-found -o json)
+  if [[ -n "$project" ]] && ! jq -e '.metadata.labels["demo.gitops/part-of"] == "argocd-gitops-demo"' <<< "$project" >/dev/null; then
+    echo 'AppProject demo already exists without the demo label. Refusing to overwrite it.' >&2
+    exit 1
+  fi
+fi
 "$cli" create namespace "$ns" --dry-run=client -o yaml | "$cli" apply -f -
 if [[ "$platform" == kubernetes ]]; then
-  version="${ARGOCD_VERSION:-v3.5.0}"
-  curl -fsSL "https://raw.githubusercontent.com/argoproj/argo-cd/$version/manifests/install-with-hydrator.yaml" |
-    bash scripts/namespace-install.sh "$ns" |
-    "$cli" apply --server-side -n "$ns" -f -
+  server=$("$cli" get deployment argocd-server -n "$ns" --ignore-not-found -o json)
+  reuse=false
+  if [[ -n "$server" ]]; then
+    reuse=true
+    if jq -e 'any(.metadata.ownerReferences[]?; .kind == "ArgoCD")' <<< "$server" >/dev/null; then
+      echo 'This installation is Operator-managed. Use platform: openshift and the instance name; do not apply upstream settings over it.' >&2
+      exit 1
+    fi
+    echo "Reusing Argo CD in $ns; installation manifests and CRDs will not be reapplied."
+    "$cli" explain appproject.spec.sourceIntegrity >/dev/null
+  else
+    # A different component naming scheme is not an absent installation.
+    servers=$("$cli" get deployments -n "$ns" -l app.kubernetes.io/name=argocd-server -o json)
+    if jq -e '.items | length > 0' <<< "$servers" >/dev/null; then
+      echo 'Existing Argo CD uses custom component names. Use a separate Argo CD namespace or adapt the component names before setup.' >&2
+      exit 1
+    fi
+    servers=$("$cli" get deployments -A -l app.kubernetes.io/name=argocd-server -o json)
+    if jq -e '.items | length > 0' <<< "$servers" >/dev/null; then
+      echo 'Another upstream instance already exists. Reuse its namespace; a second raw-manifest installation would overwrite shared cluster bindings.' >&2
+      exit 1
+    fi
+    if [[ $'\n'"$resources"$'\n' == *$'\napplications.argoproj.io\n'* ]]; then
+      echo 'Argo CD APIs already exist but no supported server was selected. Set the existing namespace/platform or inspect the installation before applying upstream manifests.' >&2
+      exit 1
+    fi
+    version="${ARGOCD_VERSION:-v3.5.0}"
+    curl -fsSL "https://raw.githubusercontent.com/argoproj/argo-cd/$version/manifests/install-with-hydrator.yaml" |
+      bash scripts/namespace-install.sh "$ns" |
+      "$cli" apply --server-side -n "$ns" -f -
+  fi
   "$cli" wait --for=condition=Established crd/applications.argoproj.io crd/appprojects.argoproj.io crd/applicationsets.argoproj.io --timeout=180s
-  "$cli" patch cm argocd-cm -n "$ns" --type merge --patch-file "$output/install/argocd-cm.yaml"
-  "$cli" patch cm argocd-cmd-params-cm -n "$ns" --type merge --patch-file "$output/install/argocd-cmd-params-cm.yaml"
-  "$cli" rollout restart -n "$ns" deployment/argocd-server deployment/argocd-applicationset-controller deployment/argocd-notifications-controller statefulset/argocd-application-controller
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  mkdir -p "$output/.cleanup"
+  for name in argocd-cm argocd-cmd-params-cm; do
+    "$cli" get cm "$name" -n "$ns" -o json > "$work/$name.json"
+    if [[ "$name" == argocd-cm && "$reuse" == true ]]; then
+      jq -e '(.data["application.resourceTrackingMethod"] // "annotation") | . == "annotation" or . == "annotation+label"' "$work/$name.json" >/dev/null || {
+        echo 'This instance uses label tracking. Configure annotation tracking deliberately or choose a separate Argo CD namespace; setup will not switch existing apps automatically.' >&2
+        exit 1
+      }
+    fi
+    if [[ ! -f "$output/.cleanup/$name-before.json" ]]; then
+      jq -e 'select(.metadata.uid != null) | {metadata:{name:.metadata.name,namespace:.metadata.namespace,uid:.metadata.uid},data:(.data // {})}' "$work/$name.json" > "$work/before.json"
+      cp "$work/before.json" "$output/.cleanup/$name-before.json"
+    else
+      jq -e --slurpfile current "$work/$name.json" '.metadata.uid == $current[0].metadata.uid' "$output/.cleanup/$name-before.json" >/dev/null || {
+        echo 'Saved settings belong to another installation. Use a separate --output directory.' >&2; exit 1;
+      }
+    fi
+    bash scripts/yaml.sh json < "$output/install/$name.yaml" | jq '.[0]' > "$work/desired.json"
+    jq -s --arg platform kubernetes --arg name "$name" --argjson reuse "$reuse" --argjson enable_impersonation "$enable_impersonation" -f scripts/merge-install.jq \
+      "$work/$name.json" "$work/desired.json" > "$work/patch.json"
+    # Preserve the set of values changed across repeated setup runs for cleanup.
+    if [[ -f "$output/.cleanup/$name-applied.json" ]]; then
+      jq -s '.[0] * .[1]' "$output/.cleanup/$name-applied.json" "$work/patch.json" > "$work/combined.json"
+    else cp "$work/patch.json" "$work/combined.json"; fi
+    cp "$work/combined.json" "$output/.cleanup/$name-applied.json"
+    "$cli" patch cm "$name" -n "$ns" --type merge --patch-file "$work/patch.json"
+  done
+  controller=$("$cli" get statefulset argocd-application-controller -n "$ns" --ignore-not-found -o name)
+  if [[ -z "$controller" ]]; then controller=deployment/argocd-application-controller; fi
+  "$cli" rollout restart -n "$ns" deployment/argocd-server deployment/argocd-applicationset-controller deployment/argocd-notifications-controller "$controller"
   "$cli" rollout status -n "$ns" deployment/argocd-server --timeout=300s
-  "$cli" rollout status -n "$ns" statefulset/argocd-application-controller --timeout=300s
+  "$cli" rollout status -n "$ns" "$controller" --timeout=300s
+  for component in argocd-applicationset-controller argocd-notifications-controller argocd-repo-server; do
+    "$cli" rollout status -n "$ns" "deployment/$component" --timeout=300s
+  done
 elif [[ "$platform" == openshift ]]; then
   # OpenShift GitOps 1.22 must be installed by OLM first. Fail before CR fields can be pruned.
   for field in sourceHydrator imageUpdater applicationSet.sourceNamespaces notifications.sourceNamespaces; do
@@ -47,10 +134,20 @@ elif [[ "$platform" == openshift ]]; then
         jq -e '{apiVersion,kind,metadata:{name:.metadata.name,namespace:.metadata.namespace,uid:.metadata.uid},spec} | select(.spec != null and .metadata.uid != null)' > "$output/.cleanup/argocd-before.json.tmp"
       mv "$output/.cleanup/argocd-before.json.tmp" "$output/.cleanup/argocd-before.json"
     fi
+    "$cli" get argocd "$instance" -n "$ns" -o json |
+      jq -e --slurpfile before "$output/.cleanup/argocd-before.json" '.metadata.uid == $before[0].metadata.uid' >/dev/null || {
+      echo 'Saved settings belong to another instance. Use a separate --output directory.' >&2; exit 1;
+    }
     # Patch only demo settings; preserve default-instance OAuth and resource limits.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
-    bash scripts/yaml.sh json < "$output/install/argocd.yaml" | jq '.[0] | {spec:.spec}' > "$work/argocd-patch.json"
+    bash scripts/yaml.sh json < "$output/install/argocd.yaml" | jq '.[0]' > "$work/desired.json"
+    "$cli" get argocd "$instance" -n "$ns" -o json > "$work/before.json"
+    jq -e '.spec.resourceTrackingMethod == null or .spec.resourceTrackingMethod == "annotation" or .spec.resourceTrackingMethod == "annotation+label"' "$work/before.json" >/dev/null || {
+      echo "Existing instance uses label tracking; select an annotation-tracking instance or configure tracking deliberately." >&2; exit 1;
+    }
+    jq -s --arg platform openshift --arg name "$instance" --argjson reuse true --argjson enable_impersonation "$enable_impersonation" -f scripts/merge-install.jq \
+      "$work/before.json" "$work/desired.json" > "$work/argocd-patch.json"
     "$cli" patch argocd "$instance" -n "$ns" --type merge --patch-file "$work/argocd-patch.json"
   elif [[ "$instance" == openshift-gitops && "$ns" == openshift-gitops ]]; then
     echo "Wait for the GitOps Operator to create its default openshift-gitops instance, then rerun installation." >&2
@@ -67,4 +164,7 @@ fi
 if [[ "$platform" == openshift ]]; then
   "$cli" wait -n "$ns" "argocd/$instance" --for=jsonpath='{.status.phase}'=Available --timeout=300s
 fi
-echo "Core installed. Follow docs/walkthrough.md to run each feature lab."
+if $with_image_updater || $with_promoter; then
+  bash scripts/install-addons.sh "$platform" "$output" "$with_image_updater" "$with_promoter"
+fi
+echo "Prerequisite setup applied. Follow docs/3-walkthrough.md to run each feature lab."

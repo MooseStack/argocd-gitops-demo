@@ -11,8 +11,20 @@ cat > "$work/bin/oc" <<'BASH'
 set -eu
 printf '%s\n' "$*" >> "$SETUP_TEST_LOG"
 if [[ " $* " == *' -f - '* ]]; then cat >/dev/null; fi
+if [[ "$1" == rollout && "${SETUP_TEST_ROLLOUT_FAIL:-0}" == 1 ]]; then exit 1; fi
 if [[ "$1 $2" == 'auth can-i' && "${SETUP_TEST_AUTH:-yes}" == no ]]; then exit 1; fi
+if [[ "$1 $2" == 'explain appproject.spec.sourceIntegrity' && "${SETUP_TEST_OLD:-0}" == 1 ]]; then exit 1; fi
+ns=argocd
+args=("$@")
+for ((i=0; i<${#args[@]}; i++)); do
+  if [[ "${args[$i]}" == -n ]]; then ns=${args[$((i+1))]}; fi
+done
 case "$1 $2" in
+  'api-resources -o')
+    if [[ "${SETUP_TEST_ORPHAN_APIS:-0}" == 1 ]]; then echo applications.argoproj.io; fi
+    if [[ "${SETUP_TEST_ADDON_APIS:-0}" == 1 ]]; then echo imageupdaters.argocd-image-updater.argoproj.io; echo promotionstrategies.promoter.argoproj.io; fi;;
+  'get namespace')
+    if [[ "${SETUP_TEST_COLLISION:-0}" == 1 ]]; then echo '{"metadata":{"labels":{}}}'; fi;;
   'get subscriptions.operators.coreos.com')
     if [[ "${SETUP_TEST_EXISTING:-0}" == 1 ]]; then
       echo '{"items":[{"metadata":{"name":"existing-gitops","namespace":"custom-operators"},"spec":{"name":"openshift-gitops-operator"}}]}'
@@ -20,8 +32,38 @@ case "$1 $2" in
   'get packagemanifest') echo gitops-1.22;;
   'get subscription') echo openshift-gitops-operator.v1.22.5;;
   'get argocd')
-    if [[ "$3" == -n ]]; then echo '{"items":[{"metadata":{"name":"openshift-gitops"}}]}';
+    if [[ "$3" == -A || "$3" == -n ]]; then
+      printf '{"items":[{"metadata":{"name":"openshift-gitops","namespace":"openshift-gitops"}}]}\n'
     else echo '{"apiVersion":"argoproj.io/v1beta1","kind":"ArgoCD","metadata":{"name":"openshift-gitops","namespace":"openshift-gitops","uid":"setup-test"},"spec":{}}'; fi;;
+  'get deployments')
+    if [[ "${SETUP_TEST_KUBE_EXISTING:-0}" == 1 ]]; then
+      if [[ "${SETUP_TEST_MULTIPLE:-0}" == 1 ]]; then
+        echo '{"items":[{"metadata":{"namespace":"existing-argocd"}},{"metadata":{"namespace":"other-argocd"}}]}'
+      else echo '{"items":[{"metadata":{"namespace":"existing-argocd"}}]}'; fi
+    else echo '{"items":[]}'; fi;;
+  'get deployment')
+    if [[ "$3" == argocd-image-updater-controller || "$3" == promoter-controller-manager ]]; then
+      if [[ "${SETUP_TEST_ADDONS_EXISTING:-0}" == 1 ]]; then echo "deployment.apps/$3"; fi
+      exit 0
+    fi
+    if [[ "${SETUP_TEST_KUBE_EXISTING:-0}" == 1 ]]; then
+      if [[ "${SETUP_TEST_OPERATOR:-0}" == 1 ]]; then
+        echo '{"metadata":{"ownerReferences":[{"kind":"ArgoCD"}]}}'
+      else echo '{"metadata":{"name":"argocd-server","uid":"server-uid"}}'; fi
+    fi;;
+  'get statefulset') echo statefulset.apps/argocd-application-controller;;
+  'get cm')
+    tracking=annotation
+    [[ "${SETUP_TEST_LABEL:-0}" != 1 ]] || tracking=label
+    printf '{"metadata":{"name":"%s","namespace":"%s","uid":"%s-uid"},"data":{"application.namespaces":"existing-team","applicationsetcontroller.namespaces":"existing-team","application.resourceTrackingMethod":"%s","application.sync.impersonation.enabled":"false","applicationsetcontroller.enable.scm.providers":"true","unrelated":"keep"}}\n' "$3" "$ns" "$3" "$tracking";;
+  'patch cm'|'patch argocd')
+    if [[ -n "${SETUP_TEST_PATCHES:-}" ]]; then
+      name=$3
+      while (($#)); do
+        if [[ "$1" == --patch-file ]]; then cp "$2" "$SETUP_TEST_PATCHES/$name.json"; break; fi
+        shift
+      done
+    fi;;
   'get route') echo argocd.example.test;;
 esac
 BASH
@@ -48,9 +90,104 @@ grep -q '^wait subscription/existing-gitops -n custom-operators' "$SETUP_TEST_LO
 bash scripts/setup.sh --platform kubernetes --output "$work/kubernetes" > "$work/kubernetes.log"
 grep -q 'download .*v3.5.0/manifests/install-with-hydrator.yaml' "$SETUP_TEST_LOG"
 grep -q '^apply --server-side -n argocd -f -$' "$SETUP_TEST_LOG"
-grep -q 'port-forward -n argocd' "$work/kubernetes.log"
+grep -q 'external Route/Ingress hostname' "$work/kubernetes.log"
 if grep -q 'subscription\|packagemanifest\|^get argocd\|^get route' "$SETUP_TEST_LOG"; then exit 1; fi
+# Reuse a discovered upstream instance; never download/apply its install bundle.
+mkdir "$work/patches"
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_KUBE_EXISTING=1 SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform kubernetes --output "$work/reuse" > "$work/reuse.log"
+jq -e '.namespace == "existing-argocd"' "$work/reuse/settings.json" >/dev/null
+if grep -q '^download\|^apply --server-side' "$SETUP_TEST_LOG"; then exit 1; fi
+jq -e '.data == {}' "$work/patches/argocd-cm.json" >/dev/null
+jq -e '.data["application.namespaces"] == "demo-team,existing-team" and
+  .data["applicationsetcontroller.namespaces"] == "demo-team,existing-team" and
+  (.data | has("applicationsetcontroller.enable.scm.providers") | not)' "$work/patches/argocd-cmd-params-cm.json" >/dev/null
+jq -e '.data.unrelated == "keep" and .data["application.sync.impersonation.enabled"] == "false"' "$work/reuse/.cleanup/argocd-cm-before.json" >/dev/null
+# Later re-renders keep the discovered instance instead of returning to defaults.
+bash scripts/render.sh --platform kubernetes --output "$work/reuse" > /dev/null
+jq -e '.namespace == "existing-argocd"' "$work/reuse/settings.json" >/dev/null
+# Explicit profiles must win over cluster-wide discovery.
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_KUBE_EXISTING=1 bash scripts/setup.sh --platform kubernetes --namespace chosen-argocd --output "$work/chosen" > /dev/null
+jq -e '.namespace == "chosen-argocd"' "$work/chosen/settings.json" >/dev/null
+if grep -q '^get deployments -A' "$SETUP_TEST_LOG"; then exit 1; fi
+cat > "$work/chosen-profile.yaml" <<'YAML'
+platform: kubernetes
+namespace: profile-argocd
+YAML
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_KUBE_EXISTING=1 SETUP_TEST_MULTIPLE=1 bash scripts/setup.sh --config "$work/chosen-profile.yaml" --output "$work/chosen-profile" > /dev/null
+jq -e '.namespace == "profile-argocd"' "$work/chosen-profile/settings.json" >/dev/null
+if grep -q '^get deployments -A' "$SETUP_TEST_LOG"; then exit 1; fi
+# Incompatible reuse never falls back to reinstalling or changing global tracking.
+for mode in OPERATOR LABEL OLD; do
+  : > "$SETUP_TEST_LOG"
+  if env SETUP_TEST_KUBE_EXISTING=1 "SETUP_TEST_$mode=1" bash scripts/setup.sh --platform kubernetes --output "$work/rejected-$mode" > /dev/null 2>&1; then exit 1; fi
+  if grep -q '^download\|^apply --server-side\|^patch ' "$SETUP_TEST_LOG"; then exit 1; fi
+done
+# Ambiguous discovery and unrelated demo namespace collisions stop before writes.
+: > "$SETUP_TEST_LOG"
+if SETUP_TEST_KUBE_EXISTING=1 SETUP_TEST_MULTIPLE=1 bash scripts/setup.sh --platform kubernetes --output "$work/multiple" > /dev/null 2>&1; then exit 1; fi
+if grep -q '^apply\|^patch\|^create' "$SETUP_TEST_LOG"; then exit 1; fi
+: > "$SETUP_TEST_LOG"
+if SETUP_TEST_COLLISION=1 bash scripts/setup.sh --platform kubernetes --output "$work/collision" > /dev/null 2>&1; then exit 1; fi
+if grep -q '^apply\|^patch\|^create' "$SETUP_TEST_LOG"; then exit 1; fi
+: > "$SETUP_TEST_LOG"
+if SETUP_TEST_ORPHAN_APIS=1 bash scripts/setup.sh --platform kubernetes --output "$work/orphan-apis" > /dev/null 2>&1; then exit 1; fi
+if grep -q '^download\|^apply --server-side\|^patch ' "$SETUP_TEST_LOG"; then exit 1; fi
 : > "$SETUP_TEST_LOG"
 if SETUP_TEST_AUTH=no bash scripts/setup.sh --platform openshift --output "$work/openshift" > /dev/null; then exit 1; fi
 if grep -q '^apply\|^patch\|^create' "$SETUP_TEST_LOG"; then exit 1; fi
+# Explicit impersonation opt-in is applied through the normal backup/restore path.
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_KUBE_EXISTING=1 SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform kubernetes --enable-impersonation --output "$work/impersonation" > /dev/null
+jq -e '.data["application.sync.impersonation.enabled"] == "true"' "$work/patches/argocd-cm.json" >/dev/null
+jq -e '.data["application.sync.impersonation.enabled"] == "false"' "$work/impersonation/.cleanup/argocd-cm-before.json" >/dev/null
+SETUP_TEST_PATCHES="$work/patches" bash scripts/setup.sh --platform openshift --enable-impersonation --output "$work/openshift" > /dev/null
+jq -e '.spec.extraConfig["application.sync.impersonation.enabled"] == "true"' "$work/patches/openshift-gitops.json" >/dev/null
+# Optional controllers install and wait on Kubernetes; a rerun reuses them.
+: > "$SETUP_TEST_LOG"
+bash scripts/setup.sh --platform kubernetes --with-image-updater --with-promoter --output "$work/addons" > /dev/null
+grep -q 'download .*argocd-image-updater/v1.1.0/config/install.yaml' "$SETUP_TEST_LOG"
+grep -q '^rollout status deployment/argocd-image-updater-controller -n argocd' "$SETUP_TEST_LOG"
+grep -q '^apply --server-side -f .*v0.35.0/install-without-ui.yaml' "$SETUP_TEST_LOG"
+grep -q '^rollout status deployment/promoter-controller-manager -n promoter-system' "$SETUP_TEST_LOG"
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_ADDONS_EXISTING=1 bash scripts/install-addons.sh kubernetes "$work/addons" true true > /dev/null
+if grep -q '^download\|^apply ' "$SETUP_TEST_LOG"; then exit 1; fi
+# OpenShift uses Operator integration and waits for its service certificate/API.
+: > "$SETUP_TEST_LOG"
+bash scripts/setup.sh --platform openshift --with-image-updater --with-promoter --output "$work/openshift" > /dev/null
+grep -q '^rollout status deployment/openshift-gitops-argocd-image-updater-controller' "$SETUP_TEST_LOG"
+grep -q '^annotate service openshift-gitops-promoter-apiserver .*serving-cert-secret-name=openshift-gitops-promoter-apiserver-tls' "$SETUP_TEST_LOG"
+grep -q '^wait apiservice/v1alpha1.view.promoter.argoproj.io --for=condition=Available' "$SETUP_TEST_LOG"
+if grep -q '^download\|^apply --server-side' "$SETUP_TEST_LOG"; then exit 1; fi
+# Readiness errors propagate, and orphan add-on APIs never trigger a reinstall.
+: > "$SETUP_TEST_LOG"
+if SETUP_TEST_ADDONS_EXISTING=1 SETUP_TEST_ROLLOUT_FAIL=1 bash scripts/install-addons.sh kubernetes "$work/addons" true true > /dev/null 2>&1; then exit 1; fi
+if grep -q 'promoter-controller-manager' "$SETUP_TEST_LOG"; then exit 1; fi
+for choices in 'true false' 'false true'; do
+  : > "$SETUP_TEST_LOG"
+  read -r image_choice promoter_choice <<< "$choices"
+  if SETUP_TEST_ADDON_APIS=1 bash scripts/install-addons.sh kubernetes "$work/addons" "$image_choice" "$promoter_choice" > /dev/null 2>&1; then exit 1; fi
+  if grep -q '^download\|^apply ' "$SETUP_TEST_LOG"; then exit 1; fi
+done
+# Configured GitHub IDs load Secrets in the discovered namespace, without key contents in argv.
+printf 'test-private-key-content\n' > "$work/github.pem"
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_KUBE_EXISTING=1 bash scripts/setup.sh --platform kubernetes --github-app-id 123 --github-installation-id 456 --github-key "$work/github.pem" --output "$work/github" > /dev/null
+grep -q '^create secret generic demo-repository-write -n existing-argocd' "$SETUP_TEST_LOG"
+grep -q '^create secret generic demo-promoter-github -n existing-argocd' "$SETUP_TEST_LOG"
+if grep -q test-private-key-content "$SETUP_TEST_LOG"; then exit 1; fi
+: > "$SETUP_TEST_LOG"
+if bash scripts/setup.sh --platform kubernetes --github-app-id 123 --github-key "$work/missing.pem" --output "$work/no-key" > /dev/null 2>&1; then exit 1; fi
+if grep -q '^apply\|^patch\|^create' "$SETUP_TEST_LOG"; then exit 1; fi
+# Missing profile fields are inferred from Git; explicit settings still win.
+cat > "$work/inferred.yaml" <<'YAML'
+platform: kubernetes
+YAML
+bash scripts/setup.sh --config "$work/inferred.yaml" --output "$work/inferred" > /dev/null
+expected_repo=$(git remote get-url origin)
+expected_revision=$(git symbolic-ref --short HEAD)
+jq -e --arg repo "$expected_repo" --arg rev "$expected_revision" '.repo_url == $repo and .revision == $rev' "$work/inferred/settings.json" >/dev/null
 echo 'Setup checks passed (mock cluster).'
