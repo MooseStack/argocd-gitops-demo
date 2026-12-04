@@ -29,7 +29,10 @@ Keep credentials out of the profile. The public repository needs none for starte
 
 ```bash
 bash scripts/setup.sh --config demo.local.yaml \
-  --with-notifications --with-image-updater --with-promoter
+     --with-notifications \
+     --with-image-updater \
+     --with-promoter \
+     --enable-impersonation
 ```
 
 Setup reuses an existing Argo CD or installs **OpenShift GitOps 1.22** / **Argo CD 3.5.0**. It prepares demo namespaces and permissions, waits for controllers, and prints login instructions. It does not deploy demo apps yet.
@@ -38,6 +41,8 @@ Setup reuses an existing Argo CD or installs **OpenShift GitOps 1.22** / **Argo 
 - **Kubernetes:** includes Notifications and Source Hydrator in the base installation; the flags install Image Updater and Promoter. Use your existing UI endpoint or expose the server through an Ingress.
 
 These controllers need no GitHub App or signing key to install. Git write credentials are needed for the Hydrator and Promoter labs.
+
+`--enable-impersonation` prepares the impersonation lab, including on reused instances. It enables sync impersonation for every Application on the instance.
 
 Rerun the same command to update settings. Setup replaces stale backups from a different instance UID automatically. With multiple installations, set `namespace` and, on OpenShift, `instance` in your profile. [Custom installation requirements](../install/README.md#existing-or-custom-installations).
 
@@ -55,13 +60,7 @@ Ready after the install command above. If you omitted its flag, rerun setup with
 
 ### Sync impersonation
 
-New installations enable it. To enable it on a reused instance:
-
-```bash
-bash scripts/setup.sh --config demo.local.yaml --enable-impersonation
-```
-
-This affects every Application on the instance. Without the flag, setup preserves the existing setting.
+Ready after the install command above. If you omitted `--enable-impersonation`, rerun setup with it. Without the flag, reused instances retain their existing setting.
 
 ### Source integrity
 
