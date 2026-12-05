@@ -149,7 +149,22 @@ if bash scripts/render.sh --config "$work/bad-profile.yaml" --output "$work/inva
 # Exercise shortcuts without a cluster, including stopping on a failed dry-run.
 cat > "$work/cluster-cli" <<'BASH'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
+# Model admission rejecting namespaced objects until namespaces are persisted.
+if [[ "$*" == *"/prereq-namespaces.json" || "$*" == *"/prereq-resources.json" ]]; then
+  input=${!#}
+  printf '%s\n' "${*:1:$#-1} ${input##*/}" >> "$DEMO_TEST_LOG"
+  if [[ "$input" == */prereq-namespaces.json ]]; then
+    jq -e '.items | length > 0 and all(.[]; .kind == "Namespace")' "$input" >/dev/null
+    if [[ "${DEMO_TEST_FAIL_NAMESPACES:-0}" == 1 ]]; then exit 1; fi
+    if [[ "$*" != *--dry-run* ]]; then touch "$DEMO_TEST_LOG.namespaces"; fi
+  else
+    jq -e '.items | length > 0 and all(.[]; .kind != "Namespace")' "$input" >/dev/null
+    [[ -f "$DEMO_TEST_LOG.namespaces" ]] || { echo 'namespace not found' >&2; exit 1; }
+    if [[ "${DEMO_TEST_FAIL_PREREQ_RESOURCES:-0}" == 1 ]]; then exit 1; fi
+  fi
+else
+  printf '%s\n' "$*" >> "$DEMO_TEST_LOG"
+fi
 if [[ "$1 $2" == 'get route' || "$1 $2" == 'get ingress' ]]; then
   if [[ "${DEMO_TEST_ENDPOINT_ERROR:-0}" == 1 ]]; then echo 'API unavailable' >&2; exit 1; fi
   if [[ "$2" == route ]]; then printf '%s\n' "${DEMO_TEST_ROUTE:-}";
@@ -174,8 +189,14 @@ if grep -qx core "$work/labs"; then exit 1; fi
 bash scripts/demo.sh explain prereqs --output "$work/not-rendered" | grep -q 'Lab prereqs'
 # Explicit prereqs and legacy names apply the same resources once.
 bash scripts/demo.sh run prereqs --output "$work/profile" > "$work/prerequisites.log"
-[[ $(wc -l < "$DEMO_TEST_LOG") == 3 ]]
-grep -q "^apply -f $work/profile/core.yaml$" "$DEMO_TEST_LOG"
+cat > "$work/expected-prereqs" <<'COMMANDS'
+config current-context
+apply --dry-run=server -f prereq-namespaces.json
+apply -f prereq-namespaces.json
+apply --dry-run=server -f prereq-resources.json
+apply -f prereq-resources.json
+COMMANDS
+cmp "$work/expected-prereqs" "$DEMO_TEST_LOG"
 grep -q 'Applying lab prereqs' "$work/prerequisites.log"
 cp "$DEMO_TEST_LOG" "$work/prerequisite-commands"
 : > "$DEMO_TEST_LOG"
@@ -184,6 +205,21 @@ cmp "$work/prerequisite-commands" "$DEMO_TEST_LOG"
 : > "$DEMO_TEST_LOG"
 bash scripts/demo.sh run prerequisites --output "$work/profile" > /dev/null
 cmp "$work/prerequisite-commands" "$DEMO_TEST_LOG"
+# Failures in either phase stop before dependent resources are applied.
+: > "$DEMO_TEST_LOG"
+if DEMO_TEST_FAIL_NAMESPACES=1 bash scripts/demo.sh run prereqs --output "$work/profile"; then exit 1; fi
+head -n 2 "$work/expected-prereqs" > "$work/expected-prereq-failure"
+cmp "$work/expected-prereq-failure" "$DEMO_TEST_LOG"
+: > "$DEMO_TEST_LOG"
+if DEMO_TEST_FAIL_PREREQ_RESOURCES=1 bash scripts/demo.sh run prereqs --output "$work/profile"; then exit 1; fi
+head -n 4 "$work/expected-prereqs" > "$work/expected-prereq-failure"
+cmp "$work/expected-prereq-failure" "$DEMO_TEST_LOG"
+# check remains read-only and reports why absent namespaces cannot be bootstrapped.
+: > "$DEMO_TEST_LOG"
+bash scripts/demo.sh check prereqs --output "$work/profile" > "$work/check-prereqs.log"
+[[ $(wc -l < "$DEMO_TEST_LOG") == 2 ]]
+grep -q '^apply --dry-run=server ' "$DEMO_TEST_LOG"
+grep -q 'Read-only check: prerequisite namespaces must already exist' "$work/check-prereqs.log"
 # The ApplicationSet lab must only check/apply its own manifest.
 : > "$DEMO_TEST_LOG"
 bash scripts/demo.sh run applicationsets --output "$work/profile" > /dev/null

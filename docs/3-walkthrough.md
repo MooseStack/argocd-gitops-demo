@@ -6,7 +6,6 @@ title: Feature walkthrough
 
 Complete [installation](2-install.md). Allow 45–60 minutes plus polling. Environments share one cluster; only Hydrator → Promoter requires lab ordering.
 
-
 Workloads use separate namespaces so experiments in one lab do not share an environment with another:
 
 | Lab | Workload namespace(s) |
@@ -23,7 +22,20 @@ Workloads use separate namespaces so experiments in one lab do not share an envi
 
 Argo CD controllers, AppProjects, Promoter resources, and webhook credentials stay in the Argo CD namespace. Tenant Applications, the ApplicationSet, ImageUpdater, and notification settings stay in `demo-team`. Hydrator and Promoter share workloads because they demonstrate one promotion workflow. Namespaces separate resources; they do not impose network isolation.
 
-After updating an existing demo, re-render and apply prerequisites before reapplying affected labs. For Hydrator, generate and promote fresh rendered manifests so Git contains the new destination namespaces. Inspect and remove old workloads from their former namespaces after verifying the new deployments.
+After updating an existing demo, refresh the generated bundles before applying prerequisites or labs. The demo helper applies existing rendered files; it does not regenerate them. Reuse the saved settings to preserve the repository, revision, and Argo CD target:
+
+```bash
+bash scripts/render.sh --config rendered/settings.json --output rendered
+bash scripts/demo.sh run prereqs
+bash scripts/demo.sh run image-updater
+bash scripts/demo.sh observe image-updater
+```
+
+If observation reports `namespaces "demo-image-updater" not found` and prerequisites list only the original six namespaces, the bundles are stale. The refreshed prerequisites include `demo-image-updater`, and the Image Updater Application targets it. Reapply other affected labs after refreshing prerequisites.
+
+For Hydrator, generate and promote fresh rendered manifests so Git contains the new destination namespaces. Inspect and remove old workloads from their former namespaces after verifying the new deployments.
+
+Prerequisites validate and create namespaces first, then validate and apply the project, service accounts, and RBAC. Namespace creation is a separate apply because server dry-run does not persist namespaces for subsequent resources. If a later check fails, the namespaces remain; fix the error and rerun the command. `check prereqs` stays read-only and requires the namespaces to exist already.
 
 Run prerequisites once, then the starter labs:
 

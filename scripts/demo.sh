@@ -145,6 +145,30 @@ else
   for lab in "${labs[@]}"; do
     display=$lab
     [[ "$display" != core ]] || display="lab prereqs"
+    if [[ "$lab" == core && "$action" != check ]]; then
+      # Server dry-run does not persist Namespaces for later objects in a bundle.
+      # Bootstrap them before admission checks on namespace-scoped prerequisites.
+      prereq_work=$(mktemp -d)
+      trap 'rm -rf -- "$prereq_work"' EXIT
+      bash "$root/scripts/yaml.sh" json < "$output/core.yaml" > "$prereq_work/core.json"
+      jq '{apiVersion:"v1",kind:"List",items:map(select(.kind == "Namespace"))}' \
+        "$prereq_work/core.json" > "$prereq_work/prereq-namespaces.json"
+      jq '{apiVersion:"v1",kind:"List",items:map(select(.kind != "Namespace"))}' \
+        "$prereq_work/core.json" > "$prereq_work/prereq-resources.json"
+      echo 'Checking prerequisite namespaces'
+      "$cli" apply --dry-run=server -f "$prereq_work/prereq-namespaces.json"
+      echo 'Applying prerequisite namespaces before checking namespace-scoped resources'
+      "$cli" apply -f "$prereq_work/prereq-namespaces.json"
+      echo "Checking $display"
+      "$cli" apply --dry-run=server -f "$prereq_work/prereq-resources.json"
+      echo "Applying $display"
+      "$cli" apply -f "$prereq_work/prereq-resources.json"
+      explain "$lab"
+      continue
+    fi
+    if [[ "$lab" == core && "$action" == check ]]; then
+      echo 'Read-only check: prerequisite namespaces must already exist. Use run prereqs to create them first.'
+    fi
     echo "Checking $display"
     "$cli" apply --dry-run=server -f "$output/$lab.yaml"
     if [[ "$action" != check ]]; then

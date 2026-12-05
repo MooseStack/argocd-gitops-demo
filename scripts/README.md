@@ -15,13 +15,13 @@ Run from the repository root after reusing or installing Argo CD with the [insta
 | Inspect all apps | `bash scripts/demo.sh status` | Lists demo Applications, ApplicationSets, and projects. |
 | Remove the demo | `bash scripts/cleanup.sh` | Previews removal; add `--yes` to execute. [Options](../docs/4-cleanup.md). |
 
-Substitute another feature name for `tracking`. Deploy commands run a server dry-run before applying each bundle and stop on errors. They return before app reconciliation finishes; inspect sync and health afterwards. Reapplying updates the same resources.
+Substitute another feature name for `tracking`. Deploy commands run a server dry-run before applying each bundle and stop on errors. Prerequisites run in two phases: validate and apply namespaces, then validate and apply the remaining resources. This allows server admission checks to find newly created namespaces. If the second phase fails, namespaces remain and the command can be rerun. They return before app reconciliation finishes; inspect sync and health afterwards. Reapplying updates the same resources.
 
 ### Advanced commands
 
 | Command | Purpose |
 | --- | --- |
-| `bash scripts/demo.sh check LAB` | Server dry-run of just that bundle. |
+| `bash scripts/demo.sh check LAB` | Server dry-run of just that bundle. For `check prereqs`, namespaces must already exist; use `run prereqs` to create them. |
 | `bash scripts/demo.sh apply LAB` | Apply only that bundle. |
 | `bash scripts/demo.sh all` | Runs `basic` plus Image Updater and impersonation. Requires Image Updater; impersonation needs manual sync. Skips integrity, Hydrator, and Promoter; follow their [separate preparation](../docs/3-walkthrough.md). |
 
