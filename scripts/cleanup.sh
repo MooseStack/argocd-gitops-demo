@@ -35,7 +35,7 @@ run() {
   if $execute; then "$@"; fi
 }
 selector=demo.gitops/part-of=argocd-gitops-demo
-namespaces=(demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified)
+namespaces=(demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified demo-tracking demo-notifications demo-image-updater demo-helm demo-hydrated-dev demo-hydrated-stage demo-hydrated-prod demo-console)
 for namespace in "${namespaces[@]}"; do
   object=$("$cli" get namespace "$namespace" --ignore-not-found -o json)
   if [[ -n "$object" ]] && ! jq -e '.metadata.labels["demo.gitops/part-of"] == "argocd-gitops-demo"' <<< "$object" >/dev/null; then

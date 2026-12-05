@@ -7,7 +7,7 @@ metadata:
   namespace: demo-team
 data:
   service.webhook.local-sink: |
-    url: http://demo-notification-sink.demo-team.svc:8080
+    url: http://demo-notification-sink.demo-notifications.svc:8080
     headers:
       - name: Content-Type
         value: application/json
@@ -47,7 +47,7 @@ metadata:
   name: demo-notification-sink
   labels:
     demo.gitops/part-of: argocd-gitops-demo
-  namespace: demo-team
+  namespace: demo-notifications
 data:
   default.conf: 'log_format events escape=json ''{"method":"$request_method","body":"$request_body"}'';
 
@@ -65,7 +65,7 @@ metadata:
   name: demo-notification-sink
   labels:
     demo.gitops/part-of: argocd-gitops-demo
-  namespace: demo-team
+  namespace: demo-notifications
 spec:
   replicas: 1
   selector:
@@ -112,7 +112,7 @@ metadata:
   name: demo-notification-sink
   labels:
     demo.gitops/part-of: argocd-gitops-demo
-  namespace: demo-team
+  namespace: demo-notifications
 spec:
   selector:
     app: demo-notification-sink
@@ -140,7 +140,7 @@ spec:
       releaseName: demo-notifications
   destination:
     server: https://kubernetes.default.svc
-    namespace: demo-dev
+    namespace: demo-notifications
   syncPolicy:
     automated:
       prune: true

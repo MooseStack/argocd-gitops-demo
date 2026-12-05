@@ -96,12 +96,12 @@ elif [[ "$action" == observe ]]; then
   echo 'Snapshot only: rerun while reconciliation progresses. Missing resources may still be starting.'
   case "$lab" in
     applicationsets) "$cli" get applicationsets,applications -n demo-team -l demo.gitops/part-of=argocd-gitops-demo;;
-    tracking) "$cli" get configmap demo-tracking-page -n demo-dev -o 'jsonpath={.metadata.annotations.argocd\.argoproj\.io/tracking-id}{"\n"}';;
-    notifications) "$cli" logs -n demo-team deployment/demo-notification-sink --tail=30;;
+    tracking) "$cli" get configmap demo-tracking-page -n demo-tracking -o 'jsonpath={.metadata.annotations.argocd\.argoproj\.io/tracking-id}{"\n"}';;
+    notifications) "$cli" logs -n demo-notifications deployment/demo-notification-sink --tail=30;;
     image-updater)
-      "$cli" get application demo-images -n "$ns" -o 'jsonpath={.spec.source.helm.parameters}{"\n"}'
-      "$cli" get deployment demo-images -n demo-dev -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}';;
-    helm) "$cli" get configmap demo-helm-page -n demo-dev -o 'jsonpath={.data.index\.html}{"\n"}';;
+      "$cli" get application image-updater -n demo-team -o 'jsonpath={.spec.source.helm.parameters}{"\n"}'
+      "$cli" get deployment image-updater -n demo-image-updater -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}';;
+    helm) "$cli" get configmap demo-helm-page -n demo-helm -o 'jsonpath={.data.index\.html}{"\n"}';;
     impersonation)
       "$cli" auth can-i create configmaps -n demo-isolation --as=system:serviceaccount:demo-isolation:demo-syncer
       # Accept only an explicit "no", not an API/authentication error.

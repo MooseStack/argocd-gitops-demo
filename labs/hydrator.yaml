@@ -10,7 +10,7 @@ spec:
   project: demo
   destination:
     server: https://kubernetes.default.svc
-    namespace: demo-dev
+    namespace: demo-hydrated-dev
   syncPolicy:
     automated:
       prune: true
@@ -42,7 +42,7 @@ spec:
   project: demo
   destination:
     server: https://kubernetes.default.svc
-    namespace: demo-stage
+    namespace: demo-hydrated-stage
   syncPolicy:
     automated:
       prune: true
@@ -74,7 +74,7 @@ spec:
   project: demo
   destination:
     server: https://kubernetes.default.svc
-    namespace: demo-prod
+    namespace: demo-hydrated-prod
   syncPolicy:
     automated:
       prune: true

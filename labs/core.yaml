@@ -66,6 +66,22 @@ spec:
     namespace: demo-isolation
   - server: https://kubernetes.default.svc
     namespace: demo-verified
+  - server: https://kubernetes.default.svc
+    namespace: demo-tracking
+  - server: https://kubernetes.default.svc
+    namespace: demo-notifications
+  - server: https://kubernetes.default.svc
+    namespace: demo-image-updater
+  - server: https://kubernetes.default.svc
+    namespace: demo-helm
+  - server: https://kubernetes.default.svc
+    namespace: demo-hydrated-dev
+  - server: https://kubernetes.default.svc
+    namespace: demo-hydrated-stage
+  - server: https://kubernetes.default.svc
+    namespace: demo-hydrated-prod
+  - server: https://kubernetes.default.svc
+    namespace: demo-console
   clusterResourceWhitelist: []
   namespaceResourceWhitelist:
   - group: ''
@@ -94,6 +110,30 @@ spec:
     defaultServiceAccount: demo-deployer
   - server: https://kubernetes.default.svc
     namespace: demo-verified
+    defaultServiceAccount: demo-deployer
+  - server: https://kubernetes.default.svc
+    namespace: demo-tracking
+    defaultServiceAccount: demo-deployer
+  - server: https://kubernetes.default.svc
+    namespace: demo-notifications
+    defaultServiceAccount: demo-deployer
+  - server: https://kubernetes.default.svc
+    namespace: demo-image-updater
+    defaultServiceAccount: demo-deployer
+  - server: https://kubernetes.default.svc
+    namespace: demo-helm
+    defaultServiceAccount: demo-deployer
+  - server: https://kubernetes.default.svc
+    namespace: demo-hydrated-dev
+    defaultServiceAccount: demo-deployer
+  - server: https://kubernetes.default.svc
+    namespace: demo-hydrated-stage
+    defaultServiceAccount: demo-deployer
+  - server: https://kubernetes.default.svc
+    namespace: demo-hydrated-prod
+    defaultServiceAccount: demo-deployer
+  - server: https://kubernetes.default.svc
+    namespace: demo-console
     defaultServiceAccount: demo-deployer
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -516,6 +556,798 @@ kind: RoleBinding
 metadata:
   name: demo-deployer-impersonator
   namespace: demo-verified
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-tracking
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-tracking
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-deployer
+  namespace: demo-tracking
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer
+  namespace: demo-tracking
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [ingresses]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [route.openshift.io]
+  resources: [routes]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer
+  namespace: demo-tracking
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer
+subjects:
+- kind: ServiceAccount
+  name: demo-deployer
+  namespace: demo-tracking
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-tracking
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts]
+  resourceNames: [demo-deployer]
+  verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-tracking
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-notifications
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-notifications
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-deployer
+  namespace: demo-notifications
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer
+  namespace: demo-notifications
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [ingresses]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [route.openshift.io]
+  resources: [routes]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer
+  namespace: demo-notifications
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer
+subjects:
+- kind: ServiceAccount
+  name: demo-deployer
+  namespace: demo-notifications
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-notifications
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts]
+  resourceNames: [demo-deployer]
+  verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-notifications
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-image-updater
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-image-updater
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-deployer
+  namespace: demo-image-updater
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer
+  namespace: demo-image-updater
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [ingresses]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [route.openshift.io]
+  resources: [routes]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer
+  namespace: demo-image-updater
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer
+subjects:
+- kind: ServiceAccount
+  name: demo-deployer
+  namespace: demo-image-updater
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-image-updater
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts]
+  resourceNames: [demo-deployer]
+  verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-image-updater
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-helm
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-deployer
+  namespace: demo-helm
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer
+  namespace: demo-helm
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [ingresses]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [route.openshift.io]
+  resources: [routes]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer
+  namespace: demo-helm
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer
+subjects:
+- kind: ServiceAccount
+  name: demo-deployer
+  namespace: demo-helm
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-helm
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts]
+  resourceNames: [demo-deployer]
+  verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-helm
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-hydrated-dev
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-hydrated-dev
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-dev
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-dev
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [ingresses]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [route.openshift.io]
+  resources: [routes]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-dev
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer
+subjects:
+- kind: ServiceAccount
+  name: demo-deployer
+  namespace: demo-hydrated-dev
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-hydrated-dev
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts]
+  resourceNames: [demo-deployer]
+  verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-hydrated-dev
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-hydrated-stage
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-hydrated-stage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-stage
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-stage
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [ingresses]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [route.openshift.io]
+  resources: [routes]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-stage
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer
+subjects:
+- kind: ServiceAccount
+  name: demo-deployer
+  namespace: demo-hydrated-stage
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-hydrated-stage
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts]
+  resourceNames: [demo-deployer]
+  verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-hydrated-stage
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-hydrated-prod
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-hydrated-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-prod
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-prod
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [ingresses]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [route.openshift.io]
+  resources: [routes]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer
+  namespace: demo-hydrated-prod
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer
+subjects:
+- kind: ServiceAccount
+  name: demo-deployer
+  namespace: demo-hydrated-prod
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-hydrated-prod
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts]
+  resourceNames: [demo-deployer]
+  verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-hydrated-prod
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer-impersonator
+subjects:
+- kind: ServiceAccount
+  name: argocd-gitops-demo-argocd-application-controller
+  namespace: argocd
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-console
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+    argocd.argoproj.io/managed-by: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-workload-manager
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-console
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-deployer
+  namespace: demo-console
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer
+  namespace: demo-console
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [ingresses]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [route.openshift.io]
+  resources: [routes]
+  verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer
+  namespace: demo-console
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-deployer
+subjects:
+- kind: ServiceAccount
+  name: demo-deployer
+  namespace: demo-console
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-console
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts]
+  resourceNames: [demo-deployer]
+  verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-deployer-impersonator
+  namespace: demo-console
   labels:
     demo.gitops/part-of: argocd-gitops-demo
 roleRef:

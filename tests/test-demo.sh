@@ -34,6 +34,17 @@ for platform in kubernetes openshift; do
       (.spec.sourceRepos | index($repo)) != null and
       ($app.source // $app.sourceHydrator.drySource).repoURL == $repo
     else true end)' "$work/all.json" >/dev/null
+  # Every Application destination exists with scoped controller access, and
+  # independent labs cannot accidentally target the same workload namespace.
+  jq -e '
+    . as $resources |
+    [.[] | select(.kind == "Application") | .spec.destination.namespace] as $destinations |
+    ($destinations | length) == ($destinations | unique | length) and
+    all($destinations[]; . as $ns |
+      any($resources[]; .kind == "Namespace" and .metadata.name == $ns) and
+      any($resources[]; .kind == "RoleBinding" and .metadata.namespace == $ns)) and
+    all(.[] | select(.kind == "Application" and .spec.sourceHydrator != null);
+      .spec.destination.namespace | startswith("demo-hydrated-"))' "$work/all.json" >/dev/null
   while IFS= read -r source; do [[ -d "$source" ]]; done < <(jq -r '.[] | select(.kind == "Application") | (.spec.source // .spec.sourceHydrator.drySource).path' "$work/all.json")
   read_yaml "$out/core.yaml" | jq -e --arg platform "$platform" '
     all(.[]; if .kind == "Namespace" then
@@ -44,7 +55,7 @@ for platform in kubernetes openshift; do
   read_yaml "$out/core.yaml" | jq -e '
     . as $resources |
     [.[] | select(.kind == "AppProject") | .spec.destinationServiceAccounts[]] as $mappings |
-    ($mappings | length) == 4 and all($mappings[];
+    ($mappings | length) == 12 and all($mappings[];
       . as $mapping | any($resources[];
         .kind == "ServiceAccount" and .metadata.name == $mapping.defaultServiceAccount and .metadata.namespace == $mapping.namespace))' >/dev/null
   if [[ "$platform" == openshift ]]; then
@@ -95,8 +106,11 @@ for platform in kubernetes openshift; do
   read_yaml "$out/hydrator.yaml" | jq -e '
     all(.[]; .spec.sourceHydrator as $h | $h.hydrateTo.targetBranch == ($h.syncSource.targetBranch + "-next") and $h.syncSource.path != ".")' >/dev/null
   read_yaml "$out/image-updater.yaml" | jq -e '
-    .[] | select(.kind == "ImageUpdater") |
-    .spec.namespace == "custom-argocd" and .spec.writeBackConfig.method == "argocd"' >/dev/null
+    all(.[]; .metadata.name == "image-updater" and .metadata.namespace == "demo-team") and
+    any(.[]; .kind == "Application" and .spec.source.helm.releaseName == "image-updater" and
+      .spec.destination.namespace == "demo-image-updater") and
+    any(.[]; .kind == "ImageUpdater" and .spec.namespace == "demo-team" and
+      .spec.applicationRefs[0].namePattern == "image-updater" and .spec.writeBackConfig.method == "argocd")' >/dev/null
   if [[ "$platform" == openshift ]]; then
     read_yaml "$out/install/argocd.yaml" | jq -e '.[0].metadata.name == "custom" and .[0].metadata.namespace == "custom-argocd"' >/dev/null
     read_yaml "$out/core.yaml" | jq -e 'any(.[]; .subjects[0].name == "custom-argocd-application-controller")' >/dev/null
@@ -106,15 +120,16 @@ for platform in kubernetes openshift; do
 done
 # Resolve the ApplicationSet's values path for every generated environment and
 # check the resulting page and inherited chart defaults.
+shared_replicas=$(read_yaml apps/argocd-gitops-demo/values.yaml | jq -er '.[0].replicaCount')
 read_yaml labs/applicationsets.yaml | jq -r '
   .[0].spec | .template.spec.source as $source |
   .generators[].list.elements[] | .env as $env |
   [$env, $source.path, ($source.helm.valueFiles[0] | gsub("{{ \\.env }}"; $env))] | @tsv' |
 while IFS=$'\t' read -r env chart values; do
   helm template "demo-$env" "$chart" -f "$chart/$values" |
-    bash scripts/yaml.sh json | jq -e --arg env "$env" '
+    bash scripts/yaml.sh json | jq -e --arg env "$env" --argjson replicas "$shared_replicas" '
       any(.[]; .kind == "ConfigMap" and (.data["index.html"] | contains($env) and contains("Welcome to the " + $env + " environment"))) and
-      any(.[]; .kind == "Deployment" and .spec.replicas == 1)' >/dev/null
+      any(.[]; .kind == "Deployment" and .spec.replicas == $replicas)' >/dev/null
 done
 cat > "$work/profile.yaml" <<'YAML'
 platform: kubernetes
@@ -241,7 +256,9 @@ for lab in applicationsets tracking notifications image-updater helm impersonati
   bash scripts/demo.sh observe "$lab" --output "$work/profile"
 done
 if grep -Eq '^(apply|patch|delete) ' "$DEMO_TEST_LOG"; then exit 1; fi
-grep -Fq 'get configmap demo-tracking-page -n demo-dev -o jsonpath={.metadata.annotations.argocd\.argoproj\.io/tracking-id}' "$DEMO_TEST_LOG"
+grep -Fq 'get configmap demo-tracking-page -n demo-tracking -o jsonpath={.metadata.annotations.argocd\.argoproj\.io/tracking-id}' "$DEMO_TEST_LOG"
+grep -Fq 'get application image-updater -n demo-team -o jsonpath={.spec.source.helm.parameters}' "$DEMO_TEST_LOG"
+grep -Fq 'get deployment image-updater -n demo-image-updater -o jsonpath={.spec.template.spec.containers[0].image}' "$DEMO_TEST_LOG"
 if DEMO_TEST_RBAC_ERROR=1 bash scripts/demo.sh observe impersonation --output "$work/profile"; then exit 1; fi
 : > "$DEMO_TEST_LOG"
 # Discover actual hosts and protocol without creating resources or forwarding ports.

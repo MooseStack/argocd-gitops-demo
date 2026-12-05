@@ -1,10 +1,10 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: demo-images
+  name: image-updater
   labels:
     demo.gitops/part-of: argocd-gitops-demo
-  namespace: argocd
+  namespace: demo-team
 spec:
   project: demo
   source:
@@ -12,10 +12,10 @@ spec:
     targetRevision: main
     path: apps/argocd-gitops-demo
     helm:
-      releaseName: demo-images
+      releaseName: image-updater
   destination:
     server: https://kubernetes.default.svc
-    namespace: demo-dev
+    namespace: demo-image-updater
   syncPolicy:
     automated:
       prune: true
@@ -24,16 +24,16 @@ spec:
 apiVersion: argocd-image-updater.argoproj.io/v1alpha1
 kind: ImageUpdater
 metadata:
-  name: demo-images
+  name: image-updater
   labels:
     demo.gitops/part-of: argocd-gitops-demo
-  namespace: argocd
+  namespace: demo-team
 spec:
-  namespace: argocd
+  namespace: demo-team
   writeBackConfig:
     method: argocd
   applicationRefs:
-  - namePattern: demo-images
+  - namePattern: image-updater
     images:
     - alias: web
       imageName: docker.io/moosestack/argocd-gitops-demo:latest

@@ -17,7 +17,7 @@ spec:
       - values-d*.yaml
   destination:
     server: https://kubernetes.default.svc
-    namespace: demo-dev
+    namespace: demo-helm
   syncPolicy:
     automated:
       prune: true

@@ -6,6 +6,25 @@ title: Feature walkthrough
 
 Complete [installation](2-install.md). Allow 45–60 minutes plus polling. Environments share one cluster; only Hydrator → Promoter requires lab ordering.
 
+
+Workloads use separate namespaces so experiments in one lab do not share an environment with another:
+
+| Lab | Workload namespace(s) |
+| --- | --- |
+| 1. ApplicationSets | `demo-dev`, `demo-stage`, `demo-prod` |
+| 2. Tracking | `demo-tracking` |
+| 3. Notifications | `demo-notifications` (including the HTTP sink) |
+| 4. Image Updater | `demo-image-updater` |
+| 5. Helm | `demo-helm` |
+| 6. Impersonation | `demo-isolation` |
+| 7. Source integrity | `demo-verified` |
+| 8–9. Hydrator and Promoter | `demo-hydrated-dev`, `demo-hydrated-stage`, `demo-hydrated-prod` |
+| 10. OpenShift extras | `demo-console` for the optional Rollout; terminal reuses the tracking lab |
+
+Argo CD controllers, AppProjects, Promoter resources, and webhook credentials stay in the Argo CD namespace. Tenant Applications, the ApplicationSet, ImageUpdater, and notification settings stay in `demo-team`. Hydrator and Promoter share workloads because they demonstrate one promotion workflow. Namespaces separate resources; they do not impose network isolation.
+
+After updating an existing demo, re-render and apply prerequisites before reapplying affected labs. For Hydrator, generate and promote fresh rendered manifests so Git contains the new destination namespaces. Inspect and remove old workloads from their former namespaces after verifying the new deployments.
+
 Run prerequisites once, then the starter labs:
 
 ```bash
@@ -100,7 +119,7 @@ Or deploy manually and inspect:
 ```bash
 oc apply -f rendered/tracking.yaml
 argocd app wait demo-tracking --sync --health --timeout 180
-oc get configmap demo-tracking-page -n demo-dev \
+oc get configmap demo-tracking-page -n demo-tracking \
   -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/tracking-id}'
 ```
 
@@ -109,8 +128,8 @@ oc get configmap demo-tracking-page -n demo-dev \
 Copy the labels and tracking annotation to a ConfigMap with a different name:
 
 ```bash
-oc get configmap demo-tracking-page -n demo-dev -o json |
-  jq '{apiVersion:"v1",kind:"ConfigMap",metadata:{name:"demo-copied-metadata",namespace:"demo-dev",labels:(.metadata.labels // {}),annotations:(.metadata.annotations // {})},data:{message:"copied metadata"}}' |
+oc get configmap demo-tracking-page -n demo-tracking -o json |
+  jq '{apiVersion:"v1",kind:"ConfigMap",metadata:{name:"demo-copied-metadata",namespace:"demo-tracking",labels:(.metadata.labels // {}),annotations:(.metadata.annotations // {})},data:{message:"copied metadata"}}' |
   oc apply -f -
 argocd app get demo-tracking --hard-refresh
 ```
@@ -118,7 +137,7 @@ argocd app get demo-tracking --hard-refresh
 **Expected:** the annotation identifies the original, so Argo CD neither adopts nor prunes the copy. It may appear as non-self-referencing in the tree. Delete it afterward:
 
 ```bash
-oc delete configmap demo-copied-metadata -n demo-dev
+oc delete configmap demo-copied-metadata -n demo-tracking
 ```
 
 ## 3. Notifications owned by the tenant
@@ -136,9 +155,9 @@ Or deploy manually and inspect:
 
 ```bash
 oc apply -f rendered/notifications.yaml
-oc rollout status deployment/demo-notification-sink -n demo-team --timeout=180s
+oc rollout status deployment/demo-notification-sink -n demo-notifications --timeout=180s
 argocd app wait demo-team/demo-notifications --sync --health --timeout 180
-oc logs -n demo-team deployment/demo-notification-sink --tail=30
+oc logs -n demo-notifications deployment/demo-notification-sink --tail=30
 ```
 
 **Expected:** each completed sync sends the app name, `Succeeded`, and revision to the HTTP sink and [ntfy](https://ntfy.sh/argocd-gitops-demo). Subscribe before syncing. The topic is public; change the ntfy template's topic for a separate demo.
@@ -151,62 +170,51 @@ curl --fail --show-error -d "Hi" https://ntfy.sh/argocd-gitops-demo
 
 **Expected:** a JSON receipt and `Hi` for subscribers. Sync the app to test controller delivery.
 
-All local resources live in `demo-team`. OpenShift uses `NotificationsConfiguration/default-notifications-configuration` to generate the tenant ConfigMap; Kubernetes configures it directly. No Slack/email account needed.
+The Application and tenant notification settings live in `demo-team`; the sink and app workloads live in `demo-notifications`. OpenShift uses `NotificationsConfiguration/default-notifications-configuration` to generate the tenant ConfigMap; Kubernetes configures it directly. No Slack/email account needed.
 
 If the sink missed startup delivery, sync again:
 
 ```bash
 argocd app sync demo-team/demo-notifications
-oc logs -n demo-team deployment/demo-notification-sink --tail=30
+oc logs -n demo-notifications deployment/demo-notification-sink --tail=30
 ```
 
 Missing delivery? Check controller logs, self-service enablement, and tenant ConfigMap/Secret access. Allow controller traffic to the sink, DNS, and `ntfy.sh:443`.
 
 ## 4. Image Updater: registry change to running Application
 
-[Official docs: Image Updater](https://argocd-image-updater.readthedocs.io/en/stable/basics/update-strategies/#digest-update-to-the-most-recent-pushed-version-of-a-given-tag).
-
-Complete [Image Updater setup](2-install.md#image-updater) first.
-
-**Script deployment:**
+Complete [Image Updater setup](2-install.md#image-updater), then deploy:
 
 ```bash
 bash scripts/demo.sh run image-updater
 bash scripts/demo.sh observe image-updater
 ```
 
-Or deploy manually and inspect:
+[Build and push the demo image](../apps/README.md#build-and-publish-the-ubi-nginx-image), wait for sync, then edit [container/index.html](../container/index.html), rebuild, and push `latest` again.
+
+**Expected:** Image Updater detects the new digest, sets an Application Helm override (`latest@sha256:…`), and triggers a rollout. ConfigMap edits alone do not change the image digest. The default `argocd` write-back needs no Git write access.
+
+The Application and ImageUpdater live in `demo-team`; workloads deploy to `demo-image-updater`.
+
+Verify the override and deployed image:
 
 ```bash
-oc explain imageupdater.spec.applicationRefs
-oc apply --dry-run=server -f rendered/image-updater.yaml
-oc apply -f rendered/image-updater.yaml
-oc get imageupdaters -n "$ARGOCD_NAMESPACE" -w
-oc get application demo-images -n "$ARGOCD_NAMESPACE" -o yaml
-oc get deployment demo-images -n demo-dev -w
+oc get application image-updater -n demo-team -o jsonpath='{.spec.source.helm.parameters}'
+oc get deployment image-updater -n demo-image-updater -o jsonpath='{.spec.template.spec.containers[0].image}'
 ```
 
-**Expected:** `digest` pins `docker.io/moosestack/argocd-gitops-demo:latest` through an Application Helm override, e.g. `latest@sha256:…`. [Build and push](https://github.com/MooseStack/argocd-gitops-demo/blob/main/apps/README.md#build-and-publish-the-ubi-nginx-image), wait for sync, then edit [container/index.html](https://github.com/MooseStack/argocd-gitops-demo/blob/main/container/index.html), rebuild, and push `latest` again. Polling discovers the digest and triggers rollout. ConfigMap edits alone do not change the digest. `forceUpdate: true` supports discovery without an image summary; default `argocd` write-back needs no Git write access.
-
-```bash
-oc get application demo-images -n "$ARGOCD_NAMESPACE" -o jsonpath='{.spec.source.helm.parameters}'
-oc get deployment demo-images -n demo-dev -o jsonpath='{.spec.template.spec.containers[0].image}'
-```
-
-For another registry, update the chart repository and ImageUpdater `imageName`. Resolve throttling and missing platform variants before presenting.
-
-**Optional Git write-back:** configure Git credentials, edit the generated ImageUpdater to use:
+**Optional Git write-back:** configure Git credentials and update `writeBackConfig` in the [source manifest](../labs/image-updater.yaml):
 
 ```yaml
 writeBackConfig:
   method: git
   gitConfig:
-    branch: main  # Use your writable $REVISION branch
+    branch: main  # Use your writable revision branch
 ```
 
-Apply the bundle. Omitting `writeBackTarget` writes `.argocd-source-demo-images.yaml` under the chart. Remove earlier `image.repository` / `image.tag` Application parameters: they override Git parameter files. The chart's lower baseline permits another update; observe its commit and sync. Use supported controller credentials and check logs. Target a writable branch.
+Re-render and apply. Updates are committed to an `.argocd-source-*.yaml` file under the chart. Remove existing `image.repository` / `image.tag` Application parameters so they do not override Git values.
 
-Preserve this local edit when re-rendering. For Hydrator/Promoter integration, target a supported hydrated app's DRY source and write chart values to Git; that commit starts hydration.
+See the [Image Updater docs](https://argocd-image-updater.readthedocs.io/en/stable/basics/update-strategies/#digest-update-to-the-most-recent-pushed-version-of-a-given-tag) for details.
 
 ## 5. Helm globs, Helm 4, UI filters, and the CLI
 
@@ -224,7 +232,7 @@ Or deploy manually and inspect:
 ```bash
 oc apply -f rendered/helm.yaml
 argocd app wait demo-helm --sync --health --timeout 180
-oc get configmap demo-helm-page -n demo-dev -o yaml
+oc get configmap demo-helm-page -n demo-helm -o yaml
 ```
 
 **Expected:** `dev` and `Welcome to the dev environment`. The `values-d*.yaml` glob selects [dev overrides](../apps/argocd-gitops-demo/values-dev.yaml); `values-*.yaml` would merge all environments.
@@ -444,7 +452,7 @@ Configure extras manually below; Image Updater resources require [lab 4](#4-imag
 ```bash
 oc get crd rollouts.argoproj.io
 oc apply -f install/optional/rollout.yaml
-oc get rollouts -n demo-dev
+oc get rollouts -n demo-console
 ```
 
 **Web terminal:**
@@ -455,7 +463,7 @@ oc patch argocd "$ARGOCD_INSTANCE" -n "$ARGOCD_NAMESPACE" --type merge \
   --patch-file rendered/install/web-terminal.yaml
 ```
 
-Requires Kubernetes `pods/exec` and Argo CD `exec, create`. Verify the Kubernetes identity; apply the rendered [RBAC example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/terminal-rbac.yaml) with `oc apply -f rendered/install/terminal-rbac.yaml` for demo-dev access. In the `demo` project, open the `demo-tracking` pod's Terminal, run `id` and `cat /usr/share/nginx/html/index.html`, then exit. Impersonated accounts also need these permissions.
+Requires Kubernetes `pods/exec` and Argo CD `exec, create`. Verify the Kubernetes identity; apply the rendered [RBAC example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/terminal-rbac.yaml) with `oc apply -f rendered/install/terminal-rbac.yaml` for `demo-tracking` access. In the `demo` project, open the `demo-tracking` pod's Terminal, run `id` and `cat /usr/share/nginx/html/index.html`, then exit. Impersonated accounts also need these permissions.
 
 **Declarative webhook secret:** save a random webhook token into `.demo-secrets/webhook-token` with owner-only permissions, then:
 

@@ -15,7 +15,7 @@ spec:
       releaseName: demo-tracking
   destination:
     server: https://kubernetes.default.svc
-    namespace: demo-dev
+    namespace: demo-tracking
   syncPolicy:
     automated:
       prune: true

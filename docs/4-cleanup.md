@@ -16,7 +16,7 @@ Run cleanup:
 bash scripts/cleanup.sh --yes
 ```
 
-Cleanup stops promotion and image updates, removes the demo Applications and projects, then deletes the six demo namespaces and their workloads, notifications, and RBAC. It removes demo repository/webhook Secrets and restores saved Argo CD settings. The default Argo CD instance, GitOps Operator, and shared CRDs stay installed.
+Cleanup stops promotion and image updates, removes the demo Applications and projects, then deletes the demo namespaces and their workloads, notifications, and RBAC. It removes demo repository/webhook Secrets and restores saved Argo CD settings. The default Argo CD instance, GitOps Operator, and shared CRDs stay installed.
 
 ## Options
 

@@ -4,6 +4,8 @@ Each YAML file contains one lab's resources. The renderer substitutes your repos
 
 A **lab** is one feature demonstration. The [prerequisite setup manifest](core.yaml) creates namespaces and permissions; apply it once with `bash scripts/demo.sh run prereqs` before running labs. Edit the source files here for durable changes, then re-render and apply them.
 
+Each lab has dedicated workload namespaces, listed in the [walkthrough namespace table](../docs/3-walkthrough.md#lab-walkthrough). Argo CD and tenant control resources remain shared; Hydrator and Promoter share their promotion environments.
+
 Use the [walkthrough](../docs/3-walkthrough.md) for starter demonstrations and the experiments below. Promoter requires Hydrator.
 
 | Walkthrough step | Source | What to observe |
