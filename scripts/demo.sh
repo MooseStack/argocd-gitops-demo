@@ -15,7 +15,7 @@ explain() {
     core) echo 'Lab prereqs: creates shared namespaces, the AppProject, service accounts, and permissions. Run once before the feature labs.';;
     applicationsets) echo 'Creates dev/stage/prod apps from one template. RollingSync updates dev, then stage, then prod once healthy. Expect three Healthy/Synced apps.';;
     tracking) echo 'Identifies owned resources with an exact tracking annotation. Expect demo-tracking-page to have a tracking ID. Copy experiment: docs/3-walkthrough.md, step 2.';;
-    notifications) echo 'Sends a webhook after a tenant app syncs. Expect an HTTP POST log with the app name, Succeeded, and revision. The sink may need a second sync after startup.';;
+    notifications) echo 'Sends webhooks to the local sink and https://ntfy.sh/argocd-gitops-demo after a tenant app syncs. Expect an HTTP POST log and an ntfy message with the app name, Succeeded, and revision. The sink may need a second sync after startup.';;
     image-updater) echo 'Polls latest in the registry and pins its digest in the Application. Requires Image Updater + registry access. Push a rebuilt latest image; expect a new sha256 override and pod rollout.';;
     helm) echo 'Loads values-dev.yaml using the values-d*.yaml glob. Expect dev and the merged chart message in the page ConfigMap.';;
     impersonation) echo 'Syncs using a restricted Kubernetes account. Expect configmaps: yes and serviceaccounts: no. Requires global impersonation enabled. Enable it, sync, and test denial: docs/3-walkthrough.md, step 6.';;

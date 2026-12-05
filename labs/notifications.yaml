@@ -6,11 +6,29 @@ metadata:
     demo.gitops/part-of: argocd-gitops-demo
   namespace: demo-team
 data:
-  service.webhook.local-sink: "url: http://demo-notification-sink.demo-team.svc:8080\n\
-    headers:\n  - name: Content-Type\n    value: application/json\n"
-  template.demo-sync: "webhook:\n  local-sink:\n    method: POST\n    path: /events\n\
-    \    body: |\n      {\"application\":\"{{.app.metadata.name}}\",\"phase\":\"{{.app.status.operationState.phase}}\"\
-    ,\"revision\":\"{{.app.status.sync.revision}}\"}\n"
+  service.webhook.local-sink: |
+    url: http://demo-notification-sink.demo-team.svc:8080
+    headers:
+      - name: Content-Type
+        value: application/json
+  service.webhook.ntfy: |
+    url: https://ntfy.sh
+    headers:
+      - name: Content-Type
+        value: text/plain
+  template.demo-sync: |
+    webhook:
+      local-sink:
+        method: POST
+        path: /events
+        body: |
+          {"application":"{{.app.metadata.name}}","phase":"{{.app.status.operationState.phase}}","revision":"{{.app.status.sync.revision}}"}
+      ntfy:
+        method: POST
+        path: /argocd-gitops-demo
+        body: |
+          Application {{.app.metadata.name}}: {{.app.status.operationState.phase}}
+          Revision: {{.app.status.sync.revision}}
   trigger.on-demo-sync: "- when: app.status.operationState != nil and app.status.operationState.phase\
     \ in ['Succeeded']\n  oncePer: app.status.operationState.finishedAt\n  send: [demo-sync]\n"
 ---
@@ -111,6 +129,7 @@ metadata:
   namespace: demo-team
   annotations:
     notifications.argoproj.io/subscribe.on-demo-sync.local-sink: ''
+    notifications.argoproj.io/subscribe.on-demo-sync.ntfy: ''
 spec:
   project: demo
   source:

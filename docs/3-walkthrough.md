@@ -4,7 +4,7 @@ title: Feature walkthrough
 
 # Lab walkthrough
 
-Complete [installation](2-install.md) first. Dev, stage, and prod share one cluster. Hydrator and Promoter form one workflow; the other labs can run independently. Budget 45–60 minutes for the full suite, plus registry/promotion polling.
+Complete [installation](2-install.md). Allow 45–60 minutes plus polling. Environments share one cluster; only Hydrator → Promoter requires lab ordering.
 
 Run prerequisites once, then the starter labs:
 
@@ -17,7 +17,7 @@ bash scripts/demo.sh page
 
 For individual labs, use `run LAB` and `observe LAB`. See the [script reference](../scripts/README.md).
 
-The manual exercises below use `oc`; on Kubernetes, substitute `kubectl`. Log in with an Argo CD admin account for the CLI exercises. Tenant Applications have identifiers such as `demo-team/demo-dev`; control-plane Applications use their simple name. With custom rendered settings, substitute your output folder for `rendered` and pass `--output DIR` to script shortcuts.
+Commands use `oc` (`kubectl` on Kubernetes) and an Argo CD admin login. Tenant app IDs include the namespace, e.g. `demo-team/demo-dev`. For custom output, replace `rendered` and pass `--output DIR` to scripts.
 
 Load the variables used by the exercises:
 
@@ -30,13 +30,13 @@ export REVISION="$(jq -r .revision rendered/settings.json)"
 
 ### Connect the Argo CD CLI
 
-The CLI requires a separate login from the web UI or `oc login`. Run the [login helper](../scripts/login.sh); it discovers the OpenShift Route and prompts for your admin password:
+Log in separately from the web UI and `oc`. The [helper](../scripts/login.sh) discovers the OpenShift Route and prompts for your password:
 
 ```bash
 bash scripts/login.sh
 ```
 
-Use `--sso` for SSO, `--server HOST[:PORT]` for Kubernetes or a custom endpoint, `--output DIR` for custom settings, and `--insecure` for a trusted lab endpoint with an untrusted certificate. Unset any stale `ARGOCD_SERVER`, then retry your command.
+Options: `--sso`, `--server HOST[:PORT]` (Kubernetes/custom endpoint), `--output DIR`, `--insecure` (trusted lab with an untrusted certificate). Unset stale `ARGOCD_SERVER` values.
 
 ## Choose a route
 
@@ -48,7 +48,7 @@ Use `--sso` for SSO, `--server HOST[:PORT]` for Kubernetes or a custom endpoint,
 | Git promotion | [8. Hydrator](#8-source-hydrator-review-the-rendered-manifests-in-git), then [9. Promoter](#9-gitops-promoter-health-gates-and-a-production-pr) | [GitHub credentials](2-install.md#github-credentials), commit server, [Promoter setup](2-install.md#gitops-promoter) |
 | OpenShift extras | [10. Console, terminal, webhooks](#10-openshift-console-terminal-and-webhook-secrets) | OpenShift and the prerequisites listed in that step |
 
-Each step gives commands, what to show, and expected results. A failure is intentional only where it is marked **Expected failure** or described as a failure experiment. Recover before continuing.
+Only marked failures and failure experiments are intentional. Recover before continuing.
 
 ## 1. ApplicationSets in a tenant namespace and RollingSync
 
@@ -69,11 +69,11 @@ oc apply -f rendered/applicationsets.yaml
 oc get applicationsets,applications -n demo-team -w
 ```
 
-**Show:** the list generator creates dev, stage, and prod apps in `demo-team`, allowed by the AppProject's `sourceNamespaces`. RollingSync controls sync in order: dev → stage → prod.
+**Show:** the list generator creates apps in `demo-team`, permitted by AppProject `sourceNamespaces`. RollingSync orders updates: dev → stage → prod.
 
-Each app uses shared defaults plus its [dev](../apps/argocd-gitops-demo/values-dev.yaml), [stage](../apps/argocd-gitops-demo/values-stage.yaml), or [prod](../apps/argocd-gitops-demo/values-prod.yaml) overrides. Edit a message, commit, and push to update that environment.
+Apps merge shared defaults with [dev](../apps/argocd-gitops-demo/values-dev.yaml), [stage](../apps/argocd-gitops-demo/values-stage.yaml), or [prod](../apps/argocd-gitops-demo/values-prod.yaml) overrides. Commit and push message edits to update an environment.
 
-Wait for all three apps to be Healthy/Synced; inspect the ApplicationSet's apps and rolling steps.
+Wait for all apps to be Healthy/Synced; inspect the rolling steps.
 
 **Change:** set `replicaCount: 2` in [shared values](../apps/argocd-gitops-demo/values.yaml), commit, and push. Expect dev → stage → prod. An invalid shared image tag holds later steps until restored. Use a dedicated branch for this failure experiment.
 
@@ -115,7 +115,7 @@ oc get configmap demo-tracking-page -n demo-dev -o json |
 argocd app get demo-tracking --hard-refresh
 ```
 
-**Expected:** Argo CD does not adopt or prune the copy as an owned resource, because the annotation refers to the original resource identity. In the resource tree the copy may appear as a non-self-referencing resource; it must not cause a prune operation. Delete the copy after observing it:
+**Expected:** the annotation identifies the original, so Argo CD neither adopts nor prunes the copy. It may appear as non-self-referencing in the tree. Delete it afterward:
 
 ```bash
 oc delete configmap demo-copied-metadata -n demo-dev
@@ -141,16 +141,26 @@ argocd app wait demo-team/demo-notifications --sync --health --timeout 180
 oc logs -n demo-team deployment/demo-notification-sink --tail=30
 ```
 
-**Expected:** an HTTP POST log contains the Application name, `Succeeded`, and the synced revision. The notification settings, Secret, Application, and webhook receiver are all in `demo-team`. On OpenShift, rendering uses `NotificationsConfiguration/default-notifications-configuration`; the Operator generates the tenant ConfigMap from this CR. On Kubernetes, the bundle configures the ConfigMap directly. No Slack/email account is required. The receiver is a real HTTP sink, not a simulated notification.
+**Expected:** each completed sync sends the app name, `Succeeded`, and revision to the HTTP sink and [ntfy](https://ntfy.sh/argocd-gitops-demo). Subscribe before syncing. The topic is public; change the ntfy template's topic for a separate demo.
 
-If the initial notification arrived before the receiver was ready, make a new sync operation:
+Test ntfy from your machine:
+
+```bash
+curl --fail --show-error -d "Hi" https://ntfy.sh/argocd-gitops-demo
+```
+
+**Expected:** a JSON receipt and `Hi` for subscribers. Sync the app to test controller delivery.
+
+All local resources live in `demo-team`. OpenShift uses `NotificationsConfiguration/default-notifications-configuration` to generate the tenant ConfigMap; Kubernetes configures it directly. No Slack/email account needed.
+
+If the sink missed startup delivery, sync again:
 
 ```bash
 argocd app sync demo-team/demo-notifications
 oc logs -n demo-team deployment/demo-notification-sink --tail=30
 ```
 
-The trigger sends once per completed sync. To troubleshoot, inspect the notifications controller logs in the installation namespace, verify self-service notifications are enabled, and verify it can read the tenant ConfigMap and Secret. NetworkPolicies must allow the controller to reach the sink.
+Missing delivery? Check controller logs, self-service enablement, and tenant ConfigMap/Secret access. Allow controller traffic to the sink, DNS, and `ntfy.sh:443`.
 
 ## 4. Image Updater: registry change to running Application
 
@@ -176,14 +186,14 @@ oc get application demo-images -n "$ARGOCD_NAMESPACE" -o yaml
 oc get deployment demo-images -n demo-dev -w
 ```
 
-**Expected:** the chart initially uses `docker.io/moosestack/argocd-gitops-demo:latest`. Build and push that tag using the [UBI nginx image guide](https://github.com/MooseStack/argocd-gitops-demo/blob/main/apps/README.md#build-and-publish-the-ubi-nginx-image). The `digest` strategy resolves `latest` to its registry digest and writes a Helm tag override such as `latest@sha256:…` into the Application. Wait for that initial sync, then change an image input (for example, [container/index.html](https://github.com/MooseStack/argocd-gitops-demo/blob/main/container/index.html)), rebuild, and push the same `latest` tag again. The new digest changes the Deployment's image reference, triggering an automatic rollout after polling and sync. Changing only the page ConfigMap does not change the image digest. `forceUpdate: true` allows discovery even when the Application status has no image summary. This uses the default `argocd` write-back method without needing Git write permissions.
+**Expected:** `digest` pins `docker.io/moosestack/argocd-gitops-demo:latest` through an Application Helm override, e.g. `latest@sha256:…`. [Build and push](https://github.com/MooseStack/argocd-gitops-demo/blob/main/apps/README.md#build-and-publish-the-ubi-nginx-image), wait for sync, then edit [container/index.html](https://github.com/MooseStack/argocd-gitops-demo/blob/main/container/index.html), rebuild, and push `latest` again. Polling discovers the digest and triggers rollout. ConfigMap edits alone do not change the digest. `forceUpdate: true` supports discovery without an image summary; default `argocd` write-back needs no Git write access.
 
 ```bash
 oc get application demo-images -n "$ARGOCD_NAMESPACE" -o jsonpath='{.spec.source.helm.parameters}'
 oc get deployment demo-images -n demo-dev -o jsonpath='{.spec.template.spec.containers[0].image}'
 ```
 
-If you use a different registry repository, update both the chart repository and ImageUpdater `imageName`. Registry throttling or missing platform variants should be resolved before presenting.
+For another registry, update the chart repository and ImageUpdater `imageName`. Resolve throttling and missing platform variants before presenting.
 
 **Optional Git write-back:** configure Git credentials, edit the generated ImageUpdater to use:
 
@@ -194,9 +204,9 @@ writeBackConfig:
     branch: main  # Use your writable $REVISION branch
 ```
 
-Apply the edited bundle. Omit `writeBackTarget` to use the default `.argocd-source-demo-images.yaml` file under the chart directory. Remove the `image.repository` / `image.tag` parameters left by the earlier `argocd` method; the chart's lower baseline then makes another update available. Observe the Git commit and its subsequent sync. Use the Image Updater controller's supported credentials for GitHub App write-back; confirm access in its logs. Direct Application parameters override Git parameter files. Keep Git write-back on a branch, not a commit SHA or tag.
+Apply the bundle. Omitting `writeBackTarget` writes `.argocd-source-demo-images.yaml` under the chart. Remove earlier `image.repository` / `image.tag` Application parameters: they override Git parameter files. The chart's lower baseline permits another update; observe its commit and sync. Use supported controller credentials and check logs. Target a writable branch.
 
-This optional change is local generated configuration; preserve it separately if you re-render. For a hydration integration, point Image Updater at a supported hydrated Application's DRY source and use Git write-back to its chart values. A DRY-source commit then triggers the hydration/promotion workflow; updates written only into an ordinary Application do not demonstrate that integration.
+Preserve this local edit when re-rendering. For Hydrator/Promoter integration, target a supported hydrated app's DRY source and write chart values to Git; that commit starts hydration.
 
 ## 5. Helm globs, Helm 4, UI filters, and the CLI
 
@@ -226,15 +236,15 @@ oc exec -n "$ARGOCD_NAMESPACE" REPO_SERVER_POD -- helm version --short
 argocd version
 ```
 
-**Expected on the 3.5 target:** Helm 4 is bundled. The chart uses standard Helm templates and needs no `helm.version` override. The 1.19 target used Argo CD 3.1; the 1.21 target introduced Argo CD 3.4, including globs and the following CLI command.
+**Expected on 3.5:** bundled Helm 4; no `helm.version` override needed. GitOps 1.21/Argo CD 3.4 introduced globs and the token command below.
 
-In the Applications UI, filter operational status; add an annotation to the Application and filter by it using the annotation filter, then select **Clear Filters**:
+In Applications, filter by operational status, then by this annotation. Select **Clear Filters** afterward:
 
 ```bash
 oc annotate application demo-helm -n "$ARGOCD_NAMESPACE" demo.gitops/presenter=true --overwrite
 ```
 
-For token-based automation, first log in using the matching CLI. The token is a credential; save it locally with restrictive permissions instead of displaying it during a presentation:
+For automation, log in with the matching CLI and save the token with restrictive permissions:
 
 ```bash
 mkdir -p .demo-secrets
@@ -243,7 +253,7 @@ argocd account session-token > .demo-secrets/session-token
 ARGOCD_AUTH_TOKEN="$(cat .demo-secrets/session-token)" argocd app get demo-helm
 ```
 
-On OpenShift, also show the supported Red Hat CLI download location. The token command retrieves the current session token; it does not mint a new long-lived service-account token.
+On OpenShift, show the Red Hat CLI download location. This retrieves the current session token, not a long-lived service-account token.
 
 ## 6. Impersonation: an allowed sync and a denied sync
 
@@ -269,9 +279,9 @@ oc auth can-i create serviceaccounts -n demo-isolation \
 argocd app sync demo-isolation
 ```
 
-**Expected:** `yes`, `no`, and a successful ConfigMap sync. The controller can impersonate only `demo-syncer` in this namespace. The AppProject still limits source repositories, namespaces, and allowed kinds.
+**Expected:** `yes`, `no`, and successful ConfigMap sync. The controller impersonates only `demo-syncer` here; AppProject restrictions still apply.
 
-Change the Application path to request a ServiceAccount, which the AppProject permits but the impersonated account cannot create:
+Request a ServiceAccount allowed by the AppProject but denied by the account:
 
 ```bash
 oc patch application demo-isolation -n "$ARGOCD_NAMESPACE" --type merge \
@@ -280,7 +290,7 @@ argocd app get demo-isolation --hard-refresh
 argocd app sync demo-isolation
 ```
 
-**Expected failure:** Kubernetes denies creation of `should-be-denied` as `system:serviceaccount:demo-isolation:demo-syncer`. This verifies the tenant's Kubernetes RBAC boundary rather than an AppProject kind restriction. In 3.5, other application operations also use the impersonated identity. Try viewing events from the UI: this account deliberately has no `events` permission. Confirm the denial, then add only the required read permission if demonstrating successful event access. Impersonation does not replace AppProject restrictions.
+**Expected failure:** Kubernetes denies `should-be-denied` as `system:serviceaccount:demo-isolation:demo-syncer`, proving the RBAC boundary. In 3.5, other operations also impersonate: viewing UI events should fail because the account lacks `events` permission. Add read access only if demonstrating recovery.
 
 Recover by reapplying the original bundle and syncing:
 
@@ -293,9 +303,9 @@ argocd app sync demo-isolation
 
 [Official docs: Git signature verification](https://argo-cd.readthedocs.io/en/release-3.5/user-guide/source-integrity-git-gpg/).
 
-Complete [source integrity setup](2-install.md#source-integrity) first. In the separate clone used below, export `SIGNING_KEY` to the same long key ID you configured.
+Complete [source integrity setup](2-install.md#source-integrity). In a separate clone, export `SIGNING_KEY` with the configured long key ID.
 
-Use a separate clone of your fork for this Git experiment so the working branch used for the other labs stays available. Start from a committed revision containing the workloads:
+In that clone, start from a committed revision containing the workloads:
 
 ```bash
 git switch -c demo-signed
@@ -303,14 +313,14 @@ git -c commit.gpgsign=false commit --allow-empty -m 'demo: unsigned source'
 git push origin demo-signed
 ```
 
-Back in this demo repository, deploy the lab with the script after preparing the unsigned branch:
+Back in this repository, deploy:
 
 ```bash
 bash scripts/demo.sh run integrity
 bash scripts/demo.sh observe integrity
 ```
 
-Or apply manually. Continue with the refresh and sync commands below for either deployment method:
+Or apply manually; refresh and sync with either method:
 
 ```bash
 oc apply -f rendered/integrity.yaml
@@ -318,7 +328,7 @@ argocd app get demo-verified --hard-refresh
 argocd app sync demo-verified
 ```
 
-**Expected failure:** source comparison/signature verification rejects the unsigned HEAD; no ConfigMap is deployed. The policy matches the exact source repository URL, trusts the selected key, and uses `head` mode. It uses `sourceIntegrity`, not the legacy `signatureKeys` field.
+**Expected failure:** unsigned HEAD is rejected; no ConfigMap deploys. The `sourceIntegrity` policy matches the exact repository URL and trusted key in `head` mode.
 
 In the separate clone, sign a new commit and push:
 
@@ -336,13 +346,13 @@ argocd app sync demo-verified
 oc get configmap demo-settings -n demo-verified
 ```
 
-**Expected:** the signed HEAD is accepted. An unsigned commit after it is blocked again. `head` verifies the target revision; use `strict` only when you intend to validate its ancestry as well. For a multi-source Application, each Git source must match its intended policy; unmatched repositories are not verified automatically.
+**Expected:** signed HEAD passes; a later unsigned commit fails. `head` checks the target revision; `strict` also checks ancestry. Each Git source needs a matching policy; unmatched repositories are unverified.
 
 ## 8. Source Hydrator: review the rendered manifests in Git
 
 [Official docs: Source Hydrator](https://argo-cd.readthedocs.io/en/release-3.5/user-guide/source-hydrator/).
 
-Configure the [GitHub credentials](2-install.md#github-credentials), ensure the commit server is running, and initialize the branches on your fork. Create the six branches only after reviewing your Git remote and committing the demo sources. The loop preserves existing remote branches and never force-pushes:
+Configure [GitHub credentials](2-install.md#github-credentials) and start the commit server. Commit demo sources and review your remote before creating the six branches. Existing branches are preserved:
 
 ```bash
 git remote -v
@@ -376,13 +386,13 @@ oc apply -f rendered/hydrator.yaml
 oc get applications -n "$ARGOCD_NAMESPACE" -l demo.gitops/promotion=argocd-gitops-demo -w
 ```
 
-**Show:** each Application's `sourceHydrator.drySource` reads the Helm chart from `$REVISION`. The `hydrateTo` branch is `environment/<env>-next`; `syncSource` reads `environment/<env>`. The output path is `rendered/argocd-gitops-demo` on those remote branches. This remote path contains only hydrated YAML; the local ignored `rendered/` directory is unrelated.
+**Show:** `sourceHydrator.drySource` reads the chart at `$REVISION`; `hydrateTo` writes `environment/<env>-next`; `syncSource` reads `environment/<env>`. Remote output is hydrated YAML under `rendered/argocd-gitops-demo`, separate from local `rendered/`.
 
-Inspect GitHub's preview branches: look for the generated manifest file and hydration metadata/notes. Compare preview against its active branch. You should see concrete Deployments, Services, ConfigMaps, image tags, and environment values. The active Application can initially report a missing path until the first preview is merged.
+Compare preview and active branches in GitHub. Inspect generated manifests, image tags, environment values, and hydration metadata/notes. A missing active path is expected until the first preview merges.
 
-For hydration without Promoter, manually create and merge a PR from `environment/dev-next` into `environment/dev` on your fork. Dev syncs the rendered YAML. Do the equivalent for other environments when desired. This proves the boundary between rendering and deployment.
+Without Promoter, merge a PR from `environment/dev-next` into `environment/dev` to deploy. Repeat for other environments as needed.
 
-If branches do not update, check commit-server/repo-server/controller logs and the separate `repository-write` Secret. Adding Applications alone may not trigger another hydration for a previously processed DRY commit. After all Applications exist, push a new chart commit or an empty commit to `$REVISION`.
+If branches stall, check commit-server/repo-server/controller logs and `repository-write` credentials. After creating all Applications, push a chart or empty commit to `$REVISION`; an already-processed DRY commit may not hydrate again.
 
 ## 9. GitOps Promoter: health gates and a production PR
 
@@ -405,21 +415,21 @@ oc apply -f rendered/promoter.yaml
 oc get promotionstrategies,changetransferpolicies,argocdcommitstatuses -n "$ARGOCD_NAMESPACE" -w
 ```
 
-**Show:** `PromotionStrategy` lists dev, stage, and prod. `ArgoCDCommitStatus` selects the three hydrated Applications. Dev and stage merge automatically, subject to active health checks; production uses `autoMerge: false`. In GitHub, disable automatic deletion of the `environment/*-next` branches. Branch protections must allow the configured GitHub App's intended merges.
+**Show:** `PromotionStrategy` defines dev/stage/prod; `ArgoCDCommitStatus` selects their hydrated apps. Health gates automatic dev/stage merges; prod uses `autoMerge: false`. Disable automatic deletion of `environment/*-next` branches and permit GitHub App merges in branch protections.
 
-Change the chart message on `$REVISION`, commit, and push. Inspect preview branches and PRs. **Expected:** dev advances, becomes healthy, then stage advances. Production remains pending for manual review. Inspect and merge the production PR on GitHub; the production Application then syncs.
+Commit and push a chart message change to `$REVISION`. **Expected:** dev advances and becomes healthy, then stage advances. Review and merge the production PR to sync prod.
 
-For a visible gate, push an invalid image tag, wait for dev's new revision to fail health, and verify stage stays at its previous revision. Restore the valid tag in Git to recover. Do not manually merge stage while demonstrating the health gate. Without webhooks, polling may take 5–15 minutes for the full cycle; check resource conditions and controller logs before assuming failure.
+**Failure experiment:** push an invalid image tag; dev fails health and stage stays unchanged. Restore the tag in Git. Do not manually merge stage. Without webhooks, allow 5–15 minutes; inspect conditions and controller logs if stalled.
 
-If using the OpenShift Promoter extension, show the promotion UI. For upstream with the optional dashboard installed, inspect `v1alpha1.view.promoter.argoproj.io` APIService availability before opening its dashboard.
+Show the OpenShift promotion UI, or the optional upstream dashboard after checking `v1alpha1.view.promoter.argoproj.io` APIService availability.
 
 ## 10. OpenShift console, terminal, and webhook secrets
 
 [Official docs: OpenShift GitOps](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.22).
 
-These Operator and console features require OpenShift GitOps. The upstream terminal equivalent was enabled in the Kubernetes installation; Operator-managed fields are configured through the ArgoCD CR.
+Requires OpenShift GitOps; configure Operator fields through the ArgoCD CR. Kubernetes installation already enables its terminal equivalent.
 
-**Script deployment:** deploy the starter labs to populate the console and provide the tracking pod for the terminal exercise:
+Deploy starter labs for console resources and the terminal pod:
 
 ```bash
 bash scripts/demo.sh basic
@@ -427,9 +437,9 @@ bash scripts/demo.sh observe applicationsets
 bash scripts/demo.sh observe tracking
 ```
 
-There is no dedicated script shortcut for the optional Rollout, console plugin, web terminal permissions, or webhook Secret. Configure those with the manual steps below; Image Updater resources require [lab 4](#4-image-updater-registry-change-to-running-application).
+Configure extras manually below; Image Updater resources require [lab 4](#4-image-updater-registry-change-to-running-application).
 
-**Console:** enable the installed GitOps console plugin through the OpenShift console's plugin settings. List plugin resource names with `oc get consoleplugins`; preserve other enabled plugins if editing `console.operator.openshift.io/cluster`. Refresh the browser when prompted. Inspect Applications, ApplicationSets, AppProjects, and ImageUpdater resources created by the previous labs. Show ApplicationSet details and progressive-sync steps. The Rollouts view is available when the Rollouts controller/CRDs and Rollout resources are installed; it is not exercised by the standard Deployment chart. Use the optional [Rollout example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/rollout.yaml) below if that controller is already installed:
+**Console:** enable the GitOps plugin in console settings (`oc get consoleplugins` lists names); preserve other plugins when editing `console.operator.openshift.io/cluster`. Refresh, then inspect apps, ApplicationSets, projects, ImageUpdaters, and progressive-sync steps. For Rollouts, install the controller/CRDs first, then apply the [example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/rollout.yaml):
 
 ```bash
 oc get crd rollouts.argoproj.io
@@ -445,7 +455,7 @@ oc patch argocd "$ARGOCD_INSTANCE" -n "$ARGOCD_NAMESPACE" --type merge \
   --patch-file rendered/install/web-terminal.yaml
 ```
 
-The feature also requires Kubernetes `pods/exec` permission and Argo CD `exec, create` permission. The presenter admin account has Argo CD access, but verify the Kubernetes identity for your installation. The renderer configures the [terminal RBAC example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/terminal-rbac.yaml) for your platform and namespace. Apply it with `oc apply -f rendered/install/terminal-rbac.yaml`; it grants only demo-dev exec access. Open the `demo-tracking` pod in the Argo CD resource tree, select Terminal, run `id` and `cat /usr/share/nginx/html/index.html`, then exit. On 3.5 projects using impersonation, the mapped account also needs the relevant permissions; use the ordinary `demo` project for this terminal exercise.
+Requires Kubernetes `pods/exec` and Argo CD `exec, create`. Verify the Kubernetes identity; apply the rendered [RBAC example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/terminal-rbac.yaml) with `oc apply -f rendered/install/terminal-rbac.yaml` for demo-dev access. In the `demo` project, open the `demo-tracking` pod's Terminal, run `id` and `cat /usr/share/nginx/html/index.html`, then exit. Impersonated accounts also need these permissions.
 
 **Declarative webhook secret:** save a random webhook token into `.demo-secrets/webhook-token` with owner-only permissions, then:
 
@@ -456,7 +466,7 @@ oc patch argocd "$ARGOCD_INSTANCE" -n "$ARGOCD_NAMESPACE" --type merge \
   -p '{"spec":{"webhookSecrets":{"github":{"webhookSecretRef":{"name":"demo-github-webhook","key":"token"}}}}}'
 ```
 
-Verify that the Operator-generated shared Argo CD Secret has a `webhook.github.secret` entry without projecting the token on screen:
+Check the Operator-generated shared Secret for `webhook.github.secret` without displaying its value:
 
 ```bash
 oc get secrets -n "$ARGOCD_NAMESPACE"
@@ -465,7 +475,7 @@ oc get secret "$SHARED_ARGOCD_SECRET" -n "$ARGOCD_NAMESPACE" -o json |
   jq -r '"GitHub webhook key present: \((.data // {}) | has("webhook.github.secret"))"'
 ```
 
-Rotate the standalone Secret and verify the generated value changes using a digest/comparison, not by displaying the token. For an end-to-end webhook demonstration, configure the fork's GitHub webhook URL as the reachable Argo CD `/api/webhook` endpoint, use this same token, and send a push event. This is separate from GitOps Promoter's webhook receiver and credentials.
+Rotate the standalone Secret and compare generated-value digests. To test delivery, configure the fork's GitHub webhook with the reachable Argo CD `/api/webhook` URL and this token, then push. Promoter uses separate webhook credentials and a separate receiver.
 
 ## Troubleshooting during a demo
 

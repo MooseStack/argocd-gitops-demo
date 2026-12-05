@@ -55,6 +55,24 @@ for platform in kubernetes openshift; do
   else
     read_yaml "$out/notifications.yaml" | jq -e 'any(.[]; .kind == "ConfigMap" and .metadata.name == "argocd-notifications-cm")' >/dev/null
   fi
+  # Both platforms retain the additional webhook and subscribe to both destinations.
+  read_yaml "$out/notifications.yaml" | jq -er '
+    .[] | select(.kind == "NotificationsConfiguration" or
+      (.kind == "ConfigMap" and .metadata.name == "argocd-notifications-cm")) |
+    (.data // (.spec.services + .spec.templates))["service.webhook.ntfy"]' |
+    bash scripts/yaml.sh json | jq -e '.[0].url == "https://ntfy.sh"' >/dev/null
+  read_yaml "$out/notifications.yaml" | jq -er '
+    .[] | select(.kind == "NotificationsConfiguration" or
+      (.kind == "ConfigMap" and .metadata.name == "argocd-notifications-cm")) |
+    (.data // .spec.templates)["template.demo-sync"]' |
+    bash scripts/yaml.sh json | jq -e '
+      .[0].webhook | .["local-sink"].path == "/events" and
+      .ntfy.method == "POST" and .ntfy.path == "/argocd-gitops-demo" and
+      (.ntfy.body | contains("{{.app.metadata.name}}") and contains("{{.app.status.sync.revision}}"))' >/dev/null
+  read_yaml "$out/notifications.yaml" | jq -e '
+    any(.[]; .kind == "Application" and
+      (.metadata.annotations | has("notifications.argoproj.io/subscribe.on-demo-sync.local-sink") and
+        has("notifications.argoproj.io/subscribe.on-demo-sync.ntfy")))' >/dev/null
   read_yaml "$out/applicationsets.yaml" | jq -e --arg repo "$repo" '
     .[0] | select(.apiVersion == "argoproj.io/v1alpha1" and .kind == "ApplicationSet") | .spec | (.strategy.rollingSync.steps | length) == 3 and .template.spec.source.path == "apps/argocd-gitops-demo" and
     (.template.spec | has("syncPolicy") | not) and .template.metadata.name == "demo-{{ .env }}" and
