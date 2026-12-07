@@ -38,7 +38,7 @@ bash scripts/setup.sh --config demo.local.yaml \
 
 Setup reuses an existing Argo CD or installs **OpenShift GitOps 1.22** / **Argo CD 3.5.0**. It waits for controllers and prints login instructions. It does not deploy demo apps yet.
 
-- **OpenShift:** enables Notifications, Image Updater, and Source Hydrator on the selected instance. The flags also wait for Notifications/Image Updater and enable Promoter. Open the printed Route.
+- **OpenShift:** enables Notifications, Image Updater, and Source Hydrator on the selected instance. The Image Updater watches the Argo CD namespace and `demo-image-updater`, polling every minute for this demo. The flags also wait for Notifications/Image Updater and enable Promoter. Open the printed Route.
 - **Kubernetes:** includes Notifications and Source Hydrator in the base installation; the flags install Image Updater and Promoter. Use your existing UI endpoint or expose the server through an Ingress.
 
 These controllers need no GitHub App or signing key to install. Git write credentials are needed for the Hydrator and Promoter labs.

@@ -8,6 +8,7 @@ def strings($s; $controller; $prefix):
     elif . == "argocd-gitops-demo-applicationset-controller" then $prefix + "-applicationset-controller"
     elif . == "argocd-gitops-demo-argocd-server" then (if $s.platform == "kubernetes" then "argocd-server" else $s.instance + "-argocd-server" end)
     elif . == "argocd-gitops-demo-argocd-notifications-controller" then (if $s.platform == "kubernetes" then "argocd-notifications-controller" else $s.instance + "-argocd-notifications-controller" end)
+    elif . == "argocd-gitops-demo-argocd-image-updater-controller" then (if $s.platform == "kubernetes" then "argocd-image-updater-controller" else $s.instance + "-argocd-image-updater-controller" end)
     elif . == "argocd-gitops-demo-promoter-apiserver-tls" then $s.instance + "-promoter-apiserver-tls"
     else . end
   elif type == "object" then

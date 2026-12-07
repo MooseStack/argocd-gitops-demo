@@ -71,7 +71,7 @@ The [Containerfile](../container/Containerfile) builds a non-root nginx image se
 podman login docker.io
 podman build -f container/Containerfile -t docker.io/moosestack/argocd-gitops-demo:latest .
 podman run --rm --user 10001:0 --cap-drop=ALL --security-opt=no-new-privileges \
-  docker.io/moosestack/argocd-gitops-demo:latest -t
+  docker.io/moosestack/argocd-gitops-demo:latest
 podman push docker.io/moosestack/argocd-gitops-demo:latest
 ```
 

@@ -20,7 +20,7 @@ Workloads use separate namespaces so experiments in one lab do not share an envi
 | 8–9. Hydrator and Promoter | `demo-hydrated-dev`, `demo-hydrated-stage`, `demo-hydrated-prod` |
 | 10. OpenShift extras | `demo-console` for the optional Rollout; terminal reuses the tracking lab |
 
-Argo CD controllers, AppProjects, Promoter resources, and webhook credentials stay in the Argo CD namespace. Tenant Applications, the ApplicationSet, ImageUpdater, and notification settings stay in `demo-team`. Hydrator and Promoter share workloads because they demonstrate one promotion workflow. Namespaces separate resources; they do not impose network isolation.
+Argo CD controllers, AppProjects, Promoter resources, and webhook credentials stay in the Argo CD namespace. Tenant Applications and the ApplicationSet stay in `demo-team`; the Image Updater `Application` and `ImageUpdater` stay with their workload in `demo-image-updater`. Notification settings remain in `demo-team`. Hydrator and Promoter share workloads because they demonstrate one promotion workflow. Namespaces separate resources; they do not impose network isolation.
 
 After updating an existing demo, refresh the generated bundles before applying prerequisites or labs. The demo helper applies existing rendered files; it does not regenerate them. Reuse the saved settings to preserve the repository, revision, and Argo CD target:
 
@@ -206,12 +206,12 @@ bash scripts/demo.sh observe image-updater
 
 **Expected:** Image Updater detects the new digest, sets an Application Helm override (`latest@sha256:…`), and triggers a rollout. ConfigMap edits alone do not change the image digest. The default `argocd` write-back needs no Git write access.
 
-The Application and ImageUpdater live in `demo-team`; workloads deploy to `demo-image-updater`.
+The Application, ImageUpdater, and workload all live in `demo-image-updater`.
 
 Verify the override and deployed image:
 
 ```bash
-oc get application image-updater -n demo-team -o jsonpath='{.spec.source.helm.parameters}'
+oc get application image-updater -n demo-image-updater -o jsonpath='{.spec.source.helm.parameters}'
 oc get deployment image-updater -n demo-image-updater -o jsonpath='{.spec.template.spec.containers[0].image}'
 ```
 

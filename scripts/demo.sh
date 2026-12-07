@@ -99,7 +99,7 @@ elif [[ "$action" == observe ]]; then
     tracking) "$cli" get configmap demo-tracking-page -n demo-tracking -o 'jsonpath={.metadata.annotations.argocd\.argoproj\.io/tracking-id}{"\n"}';;
     notifications) "$cli" logs -n demo-notifications deployment/demo-notification-sink --tail=30;;
     image-updater)
-      "$cli" get application image-updater -n demo-team -o 'jsonpath={.spec.source.helm.parameters}{"\n"}'
+      "$cli" get application image-updater -n demo-image-updater -o 'jsonpath={.spec.source.helm.parameters}{"\n"}'
       "$cli" get deployment image-updater -n demo-image-updater -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}';;
     helm) "$cli" get configmap demo-helm-page -n demo-helm -o 'jsonpath={.data.index\.html}{"\n"}';;
     impersonation)

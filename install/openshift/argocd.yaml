@@ -20,9 +20,11 @@ spec:
   resourceTrackingMethod: annotation
   sourceNamespaces:
   - demo-team
+  - demo-image-updater
   applicationSet:
     sourceNamespaces:
     - demo-team
+    - demo-image-updater
     extraCommandArgs:
     - --enable-progressive-syncs
   notifications:
@@ -31,6 +33,11 @@ spec:
     - demo-team
   imageUpdater:
     enabled: true
+    env:
+    - name: IMAGE_UPDATER_INTERVAL
+      value: 1m
+    - name: IMAGE_UPDATER_WATCH_NAMESPACES
+      value: openshift-gitops,demo-image-updater
   sourceHydrator:
     enabled: true
   extraConfig:

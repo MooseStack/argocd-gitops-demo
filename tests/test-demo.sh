@@ -106,13 +106,14 @@ for platform in kubernetes openshift; do
   read_yaml "$out/hydrator.yaml" | jq -e '
     all(.[]; .spec.sourceHydrator as $h | $h.hydrateTo.targetBranch == ($h.syncSource.targetBranch + "-next") and $h.syncSource.path != ".")' >/dev/null
   read_yaml "$out/image-updater.yaml" | jq -e '
-    all(.[]; .metadata.name == "image-updater" and .metadata.namespace == "demo-team") and
+    all(.[]; .metadata.name == "image-updater" and .metadata.namespace == "demo-image-updater") and
     any(.[]; .kind == "Application" and .spec.source.helm.releaseName == "image-updater" and
       .spec.destination.namespace == "demo-image-updater") and
-    any(.[]; .kind == "ImageUpdater" and .spec.namespace == "demo-team" and
+    any(.[]; .kind == "ImageUpdater" and .metadata.namespace == "demo-image-updater" and .spec.namespace == "demo-image-updater" and
       .spec.applicationRefs[0].namePattern == "image-updater" and .spec.writeBackConfig.method == "argocd")' >/dev/null
   if [[ "$platform" == openshift ]]; then
     read_yaml "$out/install/argocd.yaml" | jq -e '.[0].metadata.name == "custom" and .[0].metadata.namespace == "custom-argocd"' >/dev/null
+    read_yaml "$out/install/argocd.yaml" | jq -e '.[0].spec.imageUpdater.env == [{name:"IMAGE_UPDATER_INTERVAL",value:"1m"},{name:"IMAGE_UPDATER_WATCH_NAMESPACES",value:"openshift-gitops,demo-image-updater"}]' >/dev/null
     read_yaml "$out/core.yaml" | jq -e 'any(.[]; .subjects[0].name == "custom-argocd-application-controller")' >/dev/null
   else
     read_yaml "$out/core.yaml" | jq -e 'any(.[]; .subjects[0].name == "argocd-application-controller")' >/dev/null
@@ -293,7 +294,7 @@ for lab in applicationsets tracking notifications image-updater helm impersonati
 done
 if grep -Eq '^(apply|patch|delete) ' "$DEMO_TEST_LOG"; then exit 1; fi
 grep -Fq 'get configmap demo-tracking-page -n demo-tracking -o jsonpath={.metadata.annotations.argocd\.argoproj\.io/tracking-id}' "$DEMO_TEST_LOG"
-grep -Fq 'get application image-updater -n demo-team -o jsonpath={.spec.source.helm.parameters}' "$DEMO_TEST_LOG"
+grep -Fq 'get application image-updater -n demo-image-updater -o jsonpath={.spec.source.helm.parameters}' "$DEMO_TEST_LOG"
 grep -Fq 'get deployment image-updater -n demo-image-updater -o jsonpath={.spec.template.spec.containers[0].image}' "$DEMO_TEST_LOG"
 if DEMO_TEST_RBAC_ERROR=1 bash scripts/demo.sh observe impersonation --output "$work/profile"; then exit 1; fi
 : > "$DEMO_TEST_LOG"

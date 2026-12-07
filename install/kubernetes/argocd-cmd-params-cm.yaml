@@ -1,6 +1,6 @@
 data:
-  application.namespaces: demo-team
-  applicationsetcontroller.namespaces: demo-team
+  application.namespaces: demo-team,demo-image-updater
+  applicationsetcontroller.namespaces: demo-team,demo-image-updater
   applicationsetcontroller.enable.progressive.syncs: 'true'
   applicationsetcontroller.enable.scm.providers: 'false'
   applicationsetcontroller.enable.tokenref.strict.mode: 'true'
