@@ -238,52 +238,34 @@ Re-render and apply. Updates are committed to an `.argocd-source-*.yaml` file un
 
 See the [Image Updater docs](https://argocd-image-updater.readthedocs.io/en/stable/basics/update-strategies/#digest-update-to-the-most-recent-pushed-version-of-a-given-tag) for details.
 
-## 5. Helm globs, Helm 4, UI filters, and the CLI
+## 5. Helm values, UI filters, and the CLI
 
 [Official docs: Helm values-file globs](https://argo-cd.readthedocs.io/en/release-3.5/user-guide/helm/#glob-patterns-in-value-files).
 
-**Script deployment:**
+1. **Deploy and check the values:**
 
-```bash
-bash scripts/demo.sh run helm
-bash scripts/demo.sh observe helm
-```
+   ```bash
+   bash scripts/demo.sh run helm
+   bash scripts/demo.sh observe helm
+   oc get configmap demo-helm-page -n demo-helm -o yaml
+   ```
 
-Or deploy manually and inspect:
+   Expect `dev` and `Welcome to the dev environment`. The `values-d*.yaml` pattern loads the [dev values](../apps/argocd-gitops-demo/values-dev.yaml).
 
-```bash
-oc apply -f rendered/helm.yaml
-argocd app wait demo-helm --sync --health --timeout 180
-oc get configmap demo-helm-page -n demo-helm -o yaml
-```
+2. **Try UI filters:** add this annotation, then open **Applications** and filter by operational status or `demo.gitops/presenter=true`. Select **Clear Filters** when done.
 
-**Expected:** `dev` and `Welcome to the dev environment`. The `values-d*.yaml` glob selects [dev overrides](../apps/argocd-gitops-demo/values-dev.yaml); `values-*.yaml` would merge all environments.
+   ```bash
+   oc annotate application demo-helm -n "$ARGOCD_NAMESPACE" demo.gitops/presenter=true --overwrite
+   ```
 
-Inspect Helm inside the repo-server pod. Set its name using `oc get pods -n "$ARGOCD_NAMESPACE"`:
+3. **Try the CLI:** after [logging in](#connect-the-argo-cd-cli), use your current session token to read the app:
 
-```bash
-oc exec -n "$ARGOCD_NAMESPACE" REPO_SERVER_POD -- helm version --short
-argocd version
-```
+   ```bash
+   ARGOCD_AUTH_TOKEN="$(argocd account session-token)" argocd app get demo-helm
+   ```
 
-**Expected on 3.5:** bundled Helm 4; no `helm.version` override needed. GitOps 1.21/Argo CD 3.4 introduced globs and the token command below.
+4. Go into the argocd server pod to confirm `helm` is using version `4`
 
-In Applications, filter by operational status, then by this annotation. Select **Clear Filters** afterward:
-
-```bash
-oc annotate application demo-helm -n "$ARGOCD_NAMESPACE" demo.gitops/presenter=true --overwrite
-```
-
-For automation, log in with the matching CLI and save the token with restrictive permissions:
-
-```bash
-mkdir -p .demo-secrets
-umask 077
-argocd account session-token > .demo-secrets/session-token
-ARGOCD_AUTH_TOKEN="$(cat .demo-secrets/session-token)" argocd app get demo-helm
-```
-
-On OpenShift, show the Red Hat CLI download location. This retrieves the current session token, not a long-lived service-account token.
 
 ## 6. Impersonation: an allowed sync and a denied sync
 
