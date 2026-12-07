@@ -7,11 +7,11 @@ Follow the [installation guide](../docs/2-install.md) in order. Run commands fro
 | [openshift/subscription.yaml](openshift/subscription.yaml) | Installs the GitOps Operator through OLM, if it is not already installed. Apply directly as described in the guide. |
 | [openshift/argocd.yaml](openshift/argocd.yaml) | Defines demo settings for the Operator-created default Argo CD instance. Rendered and merge-patched by the installer. |
 | [openshift/promoter.yaml](openshift/promoter.yaml) | Optional instance patch for the Promoter lab. Rendered, then applied in [Promoter setup](../docs/2-install.md#gitops-promoter). |
-| [openshift/web-terminal.yaml](openshift/web-terminal.yaml) | Optional instance patch for the terminal demo in step 10. |
+| [openshift/web-terminal.yaml](openshift/web-terminal.yaml) | Optional instance patch for the [web terminal lab](../docs/3-walkthrough.md#12-web-terminal). |
 | [kubernetes/](kubernetes) | ConfigMap patches for the upstream Argo CD installation. Rendered and applied by the installer. |
-| [optional/](optional) | Rollout and terminal RBAC examples used in [walkthrough step 10](../docs/3-walkthrough.md#10-openshift-console-terminal-and-webhook-secrets). Review and apply separately. |
+| [optional/](optional) | RBAC example used in the [web terminal lab](../docs/3-walkthrough.md#12-web-terminal). Render before applying so service accounts match the selected platform. |
 
-Rendering uses the selected platform's files and the optional terminal RBAC example, writing them to `rendered/install/`. It excludes the OpenShift Subscription, which must be installed first, and the optional Rollout example. The installer applies base configuration. Run `bash scripts/demo.sh run prereqs` separately before the labs.
+Rendering uses the selected platform's files and the optional terminal RBAC example, writing them to `rendered/install/`. It renders the [Rollouts Application](../labs/rollouts.yaml) to `rendered/rollouts.yaml`; Argo CD renders the [Helm chart](../apps/rollouts/) from Git. It excludes the OpenShift Subscription, which must be installed first. The installer applies base configuration. Run `bash scripts/demo.sh run prereqs` separately before the labs.
 
 ## Existing or custom installations
 

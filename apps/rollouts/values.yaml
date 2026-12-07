@@ -1,0 +1,26 @@
+replicaCount: 4
+# Change and push version to start a release; image changes also start releases.
+version: v1
+image:
+  repository: docker.io/moosestack/argocd-gitops-demo
+  tag: latest
+  pullPolicy: Always
+analysis:
+  # Set to missing.html to demonstrate automatic rejection, then restore.
+  path: index.html
+canary:
+  pauseDuration: 30s
+resources:
+  requests: {cpu: 10m, memory: 24Mi}
+  limits: {cpu: 100m, memory: 64Mi}
+# OpenShift: blank host lets the router assign a hostname.
+route:
+  enabled: true
+  host: ""
+  annotations: {}
+# Kubernetes: enable with a unique hostname and disable the Route.
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}

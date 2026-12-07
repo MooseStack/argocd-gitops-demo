@@ -18,7 +18,10 @@ Workloads use separate namespaces so experiments in one lab do not share an envi
 | 6. Impersonation | `demo-isolation` |
 | 7. Source integrity | `demo-verified` |
 | 8–9. Hydrator and Promoter | `demo-hydrated-dev`, `demo-hydrated-stage`, `demo-hydrated-prod` |
-| 10. OpenShift extras | `demo-console` for the optional Rollout; terminal reuses the tracking lab |
+| 10. OpenShift console | Inspects resources from the other labs |
+| 11. Argo Rollouts | `demo-rollouts` |
+| 12. Web terminal | `demo-tracking` (reuses the tracking lab) |
+| 13. Webhook secrets | Argo CD namespace (no workload) |
 
 Argo CD controllers, AppProjects, Promoter resources, and webhook credentials stay in the Argo CD namespace. Tenant Applications and the ApplicationSet stay in `demo-team`; the Image Updater `Application` and `ImageUpdater` stay with their workload in `demo-image-updater`. The notification Application, settings, sink, and workloads live together in `demo-notifications`. Hydrator and Promoter share workloads because they demonstrate one promotion workflow. Namespaces separate resources; they do not impose network isolation.
 
@@ -77,7 +80,10 @@ Options: `--sso`, `--server HOST[:PORT]` (Kubernetes/custom endpoint), `--output
 | Image automation | [4. Image Updater](#4-image-updater-registry-change-to-running-application) | [Image Updater setup](2-install.md#image-updater) and registry access |
 | Access and trust | [6. Impersonation](#6-impersonation-an-allowed-sync-and-a-denied-sync), [7. Source integrity](#7-source-integrity-unsigned-blocked-trusted-signature-accepted) | GnuPG signing key for step 7 |
 | Git promotion | [8. Hydrator](#8-source-hydrator-review-the-rendered-manifests-in-git), then [9. Promoter](#9-gitops-promoter-health-gates-and-a-production-pr) | [GitHub credentials](2-install.md#github-credentials), commit server, [Promoter setup](2-install.md#gitops-promoter) |
-| OpenShift extras | [10. Console, terminal, webhooks](#10-openshift-console-terminal-and-webhook-secrets) | OpenShift and the prerequisites listed in that step |
+| OpenShift console | [10. Console](#10-openshift-console) | OpenShift GitOps and starter labs |
+| Progressive delivery | [11. Argo Rollouts](#11-argo-rollouts) | Argo Rollouts controller/CRDs and demo prerequisites |
+| Pod access | [12. Web terminal](#12-web-terminal) | Tracking lab and terminal permissions |
+| Webhook configuration | [13. Declarative webhook secrets](#13-declarative-webhook-secrets) | OpenShift GitOps; reachable Argo CD endpoint for delivery testing |
 
 Only marked failures and failure experiments are intentional. Recover before continuing.
 
@@ -445,31 +451,79 @@ Commit and push a chart message change to `$REVISION`. **Expected:** dev advance
 
 Show the OpenShift promotion UI, or the optional upstream dashboard after checking `v1alpha1.view.promoter.argoproj.io` APIService availability.
 
-## 10. OpenShift console, terminal, and webhook secrets
+## 10. OpenShift console
 
 [Official docs: OpenShift GitOps](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.22).
 
-Requires OpenShift GitOps; configure Operator fields through the ArgoCD CR. Kubernetes installation already enables its terminal equivalent.
+Requires OpenShift GitOps. Prepare console resources with `bash scripts/demo.sh basic` first.
 
-Deploy starter labs for console resources and the terminal pod:
-
-```bash
-bash scripts/demo.sh basic
-bash scripts/demo.sh observe applicationsets
-bash scripts/demo.sh observe tracking
-```
-
-Configure extras manually below; Image Updater resources require [lab 4](#4-image-updater-registry-change-to-running-application).
-
-**Console:** enable the GitOps plugin in console settings (`oc get consoleplugins` lists names); preserve other plugins when editing `console.operator.openshift.io/cluster`. Refresh, then inspect apps, ApplicationSets, projects, ImageUpdaters, and progressive-sync steps. For Rollouts, install the controller/CRDs first, then apply the [example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/rollout.yaml):
+**Script deployment:**
 
 ```bash
-oc get crd rollouts.argoproj.io
-oc apply -f install/optional/rollout.yaml
-oc get rollouts -n demo-console
+bash scripts/demo.sh run console
+bash scripts/demo.sh observe console
 ```
 
-**Web terminal:**
+Or configure manually and inspect:
+
+Enable the GitOps plugin in console settings (`oc get consoleplugins` lists names); preserve other plugins when editing `console.operator.openshift.io/cluster`. Refresh the console.
+
+**Expected:** `gitops-plugin` appears in the enabled console plugins. Refresh the console after either deployment method.
+
+**Show:** inspect apps, ApplicationSets, projects, and progressive-sync steps. To inspect ImageUpdaters, complete [lab 4](#4-image-updater-registry-change-to-running-application) first. To inspect Rollouts, complete [lab 11](#11-argo-rollouts).
+
+## 11. Argo Rollouts
+
+[Official docs: Canary](https://argo-rollouts.readthedocs.io/en/stable/features/canary/) and [analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/). Interactive commands use the [Rollouts CLI plugin](https://argo-rollouts.readthedocs.io/en/stable/installation/#kubectl-plugin-installation).
+
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run rollouts
+bash scripts/demo.sh observe rollouts
+```
+
+Or apply manually: `oc apply -f rendered/rollouts.yaml`.
+
+**Show:** Argo CD deploys the [Helm chart](../apps/rollouts/) into `demo-rollouts`. Updates follow 25% → approval → HTTP check → 50% → 30-second pause → HTTP check → 100%. Initial deployment skips these steps; wait until Healthy.
+
+**Open:** use the Route shown by observation. For Kubernetes, enable Ingress and set its hostname in [values](../apps/rollouts/values.yaml). Commit, push, and sync changes.
+
+**Change:** set `version: v2` in [values](../apps/rollouts/values.yaml), commit, and push:
+
+```bash
+argocd app get demo-rollouts --hard-refresh
+argocd app sync demo-rollouts
+kubectl argo rollouts get rollout demo-rollout -n demo-rollouts --watch
+```
+
+At the 25% pause, exit the watch and promote:
+
+```bash
+kubectl argo rollouts promote demo-rollout -n demo-rollouts
+bash scripts/demo.sh observe rollouts
+```
+
+**Expected:** HTTP 200 checks pass and the release advances. Traffic percentages are approximate without a traffic router.
+
+**Failure:** after `v2` is Healthy, set `version: v3` and `analysis.path: missing.html`, commit, push, and repeat. HTTP 404 fails analysis and aborts before 50%.
+
+**Recover:** restore `version: v2` and `analysis.path: index.html` in Git, commit, push, and sync.
+
+## 12. Web terminal
+
+[Official docs: Web-based terminal](https://argo-cd.readthedocs.io/en/release-3.5/operator-manual/web_based_terminal/).
+
+Complete the [tracking lab](#2-annotation-tracking-and-copied-metadata) for its terminal pod. Requires Kubernetes `pods/exec` and Argo CD `exec, create`; the rendered RBAC example grants Kubernetes access to the selected controller and server accounts. Impersonated accounts also need these permissions.
+
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run terminal
+bash scripts/demo.sh observe terminal
+```
+
+Or configure manually and inspect. On OpenShift GitOps, configure the terminal through the ArgoCD CR. The Kubernetes installation already enables its terminal equivalent; skip the CR patch there:
 
 ```bash
 oc explain argocd.spec.webTerminalEnabled --api-version=argoproj.io/v1beta1
@@ -477,9 +531,32 @@ oc patch argocd "$ARGOCD_INSTANCE" -n "$ARGOCD_NAMESPACE" --type merge \
   --patch-file rendered/install/web-terminal.yaml
 ```
 
-Requires Kubernetes `pods/exec` and Argo CD `exec, create`. Verify the Kubernetes identity; apply the rendered [RBAC example](https://github.com/MooseStack/argocd-gitops-demo/blob/main/install/optional/terminal-rbac.yaml) with `oc apply -f rendered/install/terminal-rbac.yaml` for `demo-tracking` access. In the `demo` project, open the `demo-tracking` pod's Terminal, run `id` and `cat /usr/share/nginx/html/index.html`, then exit. Impersonated accounts also need these permissions.
+Apply the rendered [RBAC example](../install/optional/terminal-rbac.yaml) and inspect:
 
-**Declarative webhook secret:** save a random webhook token into `.demo-secrets/webhook-token` with owner-only permissions, then:
+```bash
+oc apply -f rendered/install/terminal-rbac.yaml
+oc get role,rolebinding demo-terminal -n demo-tracking
+oc get pods -n demo-tracking
+```
+
+**Show:** in the `demo` project, open the `demo-tracking` pod's Terminal, run `id` and `cat /usr/share/nginx/html/index.html`, then exit.
+
+**Expected:** the terminal opens and displays the container identity and tracking page HTML.
+
+## 13. Declarative webhook secrets
+
+[Official docs: OpenShift GitOps](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.22).
+
+Requires OpenShift GitOps; configure webhook credentials through the ArgoCD CR. Save a random webhook token into `.demo-secrets/webhook-token` with owner-only permissions before either deployment method.
+
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run webhook-secrets
+bash scripts/demo.sh observe webhook-secrets
+```
+
+Or configure manually and inspect:
 
 ```bash
 oc create secret generic demo-github-webhook -n "$ARGOCD_NAMESPACE" \
@@ -497,7 +574,9 @@ oc get secret "$SHARED_ARGOCD_SECRET" -n "$ARGOCD_NAMESPACE" -o json |
   jq -r '"GitHub webhook key present: \((.data // {}) | has("webhook.github.secret"))"'
 ```
 
-Rotate the standalone Secret and compare generated-value digests. To test delivery, configure the fork's GitHub webhook with the reachable Argo CD `/api/webhook` URL and this token, then push. Promoter uses separate webhook credentials and a separate receiver.
+**Expected:** the standalone Secret contains `token`, and the Operator-generated shared Secret contains `webhook.github.secret`.
+
+**Change:** rotate the token file and rerun `run webhook-secrets` (or update the standalone Secret manually), then compare generated-value digests. To test delivery, configure the fork's GitHub webhook with the reachable Argo CD `/api/webhook` URL and this token, then push. Promoter uses separate webhook credentials and a separate receiver.
 
 ## Troubleshooting during a demo
 

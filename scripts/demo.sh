@@ -21,6 +21,10 @@ explain() {
     impersonation) echo 'Syncs using a restricted Kubernetes account. Expect configmaps: yes and deployments.apps: no. Requires global impersonation enabled. Enable it, sync, and test denial: docs/3-walkthrough.md, step 6.';;
     integrity) echo 'Requires trusted Git signatures. Needs a signing key + signed-commit branch. Expect unsigned HEAD blocked and trusted signed HEAD accepted. Follow docs/3-walkthrough.md, step 7 first.';;
     hydrator) echo 'Renders Helm into environment/*-next Git branches. Needs Git write credentials + commit server + six branches. Expect preview commits; live deployment waits for merge. Follow docs/3-walkthrough.md, step 8 first.';;
+    console) echo 'Enables the OpenShift GitOps console plugin while preserving existing plugins. Requires OpenShift GitOps; prepare starter labs separately. Refresh the console after deployment.';;
+    rollouts) echo 'Deploys the Rollouts Helm chart through demo-rollouts. Change chart values in Git; inspect canary steps, approval pauses, and HTTP analysis. Requires Rollouts controller/CRDs. Follow docs/3-walkthrough.md, step 11.';;
+    terminal) echo 'Enables the web terminal and grants pod exec access in demo-tracking. Requires the tracking lab and Argo CD exec, create permission. Open the tracking pod Terminal.';;
+    webhook-secrets) echo 'Configures an OpenShift GitOps webhook Secret reference. Requires .demo-secrets/webhook-token. Observation reports key presence without printing credentials.';;
     promoter) echo 'Merges hydrated changes through dev and stage with health gates. Production waits for PR review. Needs Hydrator + GitHub App + Promoter controller. Follow docs/3-walkthrough.md, step 9 first.';;
   esac
 }
@@ -32,7 +36,10 @@ if [[ "$action" == check || "$action" == apply || "$action" == run || "$action" 
   shift
   # Keep the existing core bundle name internal; accept core for older commands.
   case "$lab" in prereqs|prerequisites) lab=core;; esac
-  [[ "$lab" != */* && -f "$root/labs/$lab.yaml" ]] || { echo "Unknown lab: $lab" >&2; exit 1; }
+  case "$lab" in
+    console|terminal|webhook-secrets) ;;
+    *) [[ "$lab" != */* && -f "$root/labs/$lab.yaml" ]] || { echo "Unknown lab: $lab" >&2; exit 1; };;
+  esac
 fi
 output=rendered
 while (($#)); do
@@ -44,6 +51,7 @@ done
 case "$action" in
   help|--help|-h) usage; exit 0;;
   list)
+    printf '%s\n' console terminal webhook-secrets
     for file in "$root"/labs/*.yaml; do
       name=${file##*/}; name=${name%.yaml}
       if [[ "$name" == core ]]; then echo prereqs; else echo "$name"; fi
@@ -62,6 +70,11 @@ if [[ -z "$cli" ]]; then
 fi
 command -v "$cli" >/dev/null || { echo "Missing required command: $cli" >&2; exit 1; }
 "$cli" config current-context
+case "$lab" in
+  console|terminal|webhook-secrets)
+    source "$root/scripts/demo-extras.sh"
+    exit 0;;
+esac
 if [[ "$action" == page ]]; then
   urls=''
   if [[ "$platform" == openshift ]]; then
@@ -103,6 +116,15 @@ elif [[ "$action" == observe ]]; then
     image-updater)
       "$cli" get application image-updater -n demo-image-updater -o 'jsonpath={.spec.source.helm.parameters}{"\n"}'
       "$cli" get deployment image-updater -n demo-image-updater -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}';;
+    rollouts)
+      "$cli" get application demo-rollouts -n "$ns"
+      "$cli" get rollouts -n demo-rollouts
+      if [[ "$platform" == openshift ]]; then
+        "$cli" get route demo-rollout -n demo-rollouts --ignore-not-found
+      fi
+      "$cli" get ingress demo-rollout -n demo-rollouts --ignore-not-found
+      "$cli" get replicasets,pods -n demo-rollouts -l app=demo-rollout -L version,checkpath
+      "$cli" get analysisruns,jobs -n demo-rollouts;;
     helm) "$cli" get configmap demo-helm-page -n demo-helm -o 'jsonpath={.data.index\.html}{"\n"}';;
     impersonation)
       echo 'Permissions for demo-syncer in namespace demo-isolation:'
@@ -138,8 +160,15 @@ else
   fi
   # Check every input before changing the cluster.
   for lab in "${labs[@]}"; do
-    [[ -f "$output/$lab.yaml" ]] || { echo "Render $lab first." >&2; exit 1; }
+    [[ -f "$output/$lab.yaml" ]] || {
+      echo "Render $lab first." >&2
+      printf 'bash scripts/render.sh --config %q --output %q\n' "$output/settings.json" "$output" >&2
+      exit 1
+    }
   done
+  if [[ " ${labs[*]} " == *' rollouts '* ]]; then
+    "$cli" get crd rollouts.argoproj.io analysistemplates.argoproj.io analysisruns.argoproj.io >/dev/null
+  fi
   if [[ " ${labs[*]} " == *' impersonation '* && "$action" != check ]]; then
     enabled=$("$cli" get cm argocd-cm -n "$ns" -o 'jsonpath={.data.application\.sync\.impersonation\.enabled}')
     [[ "$enabled" == true ]] || {

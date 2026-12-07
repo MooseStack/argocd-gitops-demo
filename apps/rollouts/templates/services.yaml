@@ -1,0 +1,18 @@
+{{- range $suffix := list "" "-stable" "-canary" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}{{ $suffix }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+spec:
+  # Rollouts adds revision selectors to stable/canary; the shared Service selects both.
+  selector:
+    app: {{ $.Release.Name }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

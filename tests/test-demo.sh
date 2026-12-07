@@ -202,7 +202,7 @@ BASH
 chmod +x "$work/cluster-cli"
 export KUBECTL="$work/cluster-cli" DEMO_TEST_LOG="$work/commands"
 bash scripts/demo.sh list | sort > "$work/labs"
-[[ $(wc -l < "$work/labs") == 10 ]]
+[[ $(wc -l < "$work/labs") == 14 ]]
 grep -qx prereqs "$work/labs"
 if grep -qx core "$work/labs"; then exit 1; fi
 bash scripts/demo.sh explain prereqs --output "$work/not-rendered" | grep -q 'Lab prereqs'

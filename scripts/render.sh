@@ -90,4 +90,4 @@ for source in "$root"/labs/*.yaml "$root"/install/"$platform"/*.yaml "$root"/ins
     jq --slurpfile settings "$output/settings.json" -f "$root/scripts/render.jq" |
     bash "$root/scripts/yaml.sh" yaml > "$target"
 done
-echo "Rendered prerequisite setup and 9 feature bundles for $platform into $output"
+echo "Rendered prerequisite setup and 10 feature bundles for $platform into $output"

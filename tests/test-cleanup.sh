@@ -49,7 +49,7 @@ grep -q PREVIEW "$work/preview"
 if grep -q '^delete\|^patch' "$CLEANUP_TEST_LOG"; then exit 1; fi
 : > "$CLEANUP_TEST_LOG"
 bash scripts/cleanup.sh --yes --output "$work/rendered" > /dev/null
-grep -q '^delete namespace demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified demo-tracking demo-notifications demo-image-updater demo-helm demo-hydrated-dev demo-hydrated-stage demo-hydrated-prod demo-console ' "$CLEANUP_TEST_LOG"
+grep -q '^delete namespace demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified demo-tracking demo-notifications demo-image-updater demo-helm demo-hydrated-dev demo-hydrated-stage demo-hydrated-prod demo-rollouts demo-console ' "$CLEANUP_TEST_LOG"
 # Stop the relocated Application before deleting its namespace and workloads.
 [[ $(grep -n '^delete applications.argoproj.io -n demo-notifications ' "$CLEANUP_TEST_LOG" | cut -d: -f1) -lt $(grep -n '^delete namespace ' "$CLEANUP_TEST_LOG" | cut -d: -f1) ]]
 jq -e '.[0].op == "test" and .[0].path == "/metadata/uid" and .[2].value.sso.provider == "dex"' "$CLEANUP_TEST_PATCH" >/dev/null

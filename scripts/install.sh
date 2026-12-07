@@ -37,7 +37,7 @@ if [[ "$platform" != "$configured" ]]; then
 fi
 "$cli" config current-context
 # Never claim unrelated namespaces or the shared project named demo.
-for namespace in demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified demo-tracking demo-notifications demo-image-updater demo-helm demo-hydrated-dev demo-hydrated-stage demo-hydrated-prod demo-console; do
+for namespace in demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified demo-tracking demo-notifications demo-image-updater demo-helm demo-hydrated-dev demo-hydrated-stage demo-hydrated-prod demo-rollouts; do
   existing=$("$cli" get namespace "$namespace" --ignore-not-found -o json)
   if [[ -n "$existing" ]] && ! jq -e '.metadata.labels["demo.gitops/part-of"] == "argocd-gitops-demo"' <<< "$existing" >/dev/null; then
     echo "Namespace $namespace already exists without the demo label. Choose unused demo namespace names before proceeding." >&2

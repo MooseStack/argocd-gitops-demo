@@ -16,7 +16,18 @@ Run from the repository root after reusing or installing Argo CD with the [insta
 | Inspect all apps | `bash scripts/demo.sh status` | Lists demo Applications, ApplicationSets, and projects. |
 | Remove the demo | `bash scripts/cleanup.sh` | Previews removal; add `--yes` to execute. [Options](../docs/4-cleanup.md). |
 
-Substitute another feature name for `tracking`. Deploy commands run a server dry-run before applying each bundle and stop on errors. Prerequisites run in two phases: validate and apply namespaces, then validate and apply the remaining resources. This allows server admission checks to find newly created namespaces. If the second phase fails, namespaces remain and the command can be rerun. They return before app reconciliation finishes; inspect sync and health afterwards. Reapplying updates the same resources.
+Substitute another feature name for `tracking`. The optional labs use the same `run`, `observe`, `check`, `apply`, and `explain` commands:
+
+| Lab | Prerequisites and result |
+| --- | --- |
+| `console` | OpenShift GitOps and starter labs. Enables `gitops-plugin`, preserving existing console plugins; refresh the console afterwards. |
+| `rollouts` | Argo Rollouts controller/CRDs and demo prerequisites. Applies the `demo-rollouts` Application, which deploys the Helm chart from Git into `demo-rollouts`. Observation includes versions, ReplicaSets, analysis, and Jobs; follow [lab 11](../docs/3-walkthrough.md#11-argo-rollouts) for promotion and failure experiments. |
+| `terminal` | Tracking lab and Argo CD `exec, create` permission. Enables the terminal and applies rendered Kubernetes exec RBAC in `demo-tracking`. |
+| `webhook-secrets` | OpenShift GitOps and a token file at `.demo-secrets/webhook-token` with owner-only permissions. Creates or updates the standalone Secret and patches the ArgoCD reference. Observation reports key presence without printing credentials. |
+
+Re-render existing output before running these labs. `basic` and `all` keep their existing lab selections; optional labs run individually. Console, terminal, and webhook settings use merge patches with server dry-runs; `check` validates without persisting changes. Webhook credentials are read from the token file into a temporary private directory and applied without a last-applied annotation.
+
+Deploy commands run a server dry-run before applying each bundle and stop on errors. Prerequisites run in two phases: validate and apply namespaces, then validate and apply the remaining resources. This allows server admission checks to find newly created namespaces. If the second phase fails, namespaces remain and the command can be rerun. They return before app reconciliation finishes; inspect sync and health afterwards. Reapplying updates the same resources.
 
 ### Advanced commands
 
@@ -70,9 +81,10 @@ Setup remembers an automatically discovered instance in the output directory; ex
 | Script | Purpose |
 | --- | --- |
 | [install-addons.sh](install-addons.sh) | Optional controller installation and readiness; invoked by installation, not a separate setup step. |
+| [demo-extras.sh](demo-extras.sh) | Internal optional-lab commands invoked by `demo.sh`. |
 | [install.sh](install.sh) | Platform installation internals; [installation notes](../install/README.md#existing-or-custom-installations). |
 | [configure-github.sh](configure-github.sh) | Creates related GitHub credential Secrets from settings and a local private key; [instructions](../docs/2-install.md#github-credentials). |
 | [validate.sh](validate.sh) | Checks rendered custom resources against pinned schemas; use `--download` once to cache schemas. |
 | [yaml.sh](yaml.sh), [render.jq](render.jq), [namespace-install.sh](namespace-install.sh), [schema.jq](schema.jq) | Internal parsing, substitution, namespace, and schema helpers. No extra demo steps. |
 
-Local checks: `bash tests/test-demo.sh`, `bash tests/test-setup.sh`, `bash tests/test-integrity.sh`, and `bash tests/test-cleanup.sh`.
+Local checks: `bash tests/test-demo.sh`, `bash tests/test-demo-extras.sh`, `bash tests/test-rollouts.sh` (also requires Python 3 and a localhost test socket), `bash tests/test-setup.sh`, `bash tests/test-integrity.sh`, and `bash tests/test-cleanup.sh`.

@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-rollouts
+  namespace: argocd
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+spec:
+  project: demo
+  source:
+    repoURL: https://github.com/MooseStack/argocd-gitops-demo.git
+    targetRevision: main
+    path: apps/rollouts
+    helm:
+      releaseName: demo-rollout
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-rollouts
+  # Rollouts owns these revision selectors while Argo CD owns the base Services.
+  ignoreDifferences:
+    - group: ""
+      kind: Service
+      namespace: demo-rollouts
+      jqPathExpressions:
+        - '.spec.selector."rollouts-pod-template-hash"'
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true

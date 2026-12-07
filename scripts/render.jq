@@ -32,7 +32,7 @@ map(strings($s; $controller; $prefix) |
   # The chart defaults to OpenShift Routes; upstream clusters have no Route API.
   if $s.platform == "kubernetes" then
     if .kind == "ApplicationSet" then .spec.template.spec.source.helm.valuesObject.route.enabled = false
-    elif .kind == "Application" and .spec.source.path == "apps/argocd-gitops-demo" then .spec.source.helm.valuesObject.route.enabled = false
+    elif .kind == "Application" and (.spec.source.path == "apps/argocd-gitops-demo" or .spec.source.path == "apps/rollouts") then .spec.source.helm.valuesObject.route.enabled = false
     elif .kind == "Application" and .spec.sourceHydrator != null then .spec.sourceHydrator.drySource.helm.valuesObject.route.enabled = false
     else . end
   else . end |
