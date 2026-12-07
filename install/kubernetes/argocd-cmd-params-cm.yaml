@@ -1,5 +1,5 @@
 data:
-  application.namespaces: demo-team,demo-image-updater
+  application.namespaces: demo-team,demo-image-updater,demo-notifications
   applicationsetcontroller.namespaces: demo-team,demo-image-updater
   applicationsetcontroller.enable.progressive.syncs: 'true'
   applicationsetcontroller.enable.scm.providers: 'false'

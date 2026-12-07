@@ -99,6 +99,7 @@ spec:
   sourceNamespaces:
   - demo-team
   - demo-image-updater
+  - demo-notifications
   destinationServiceAccounts:
   - server: https://kubernetes.default.svc
     namespace: demo-dev
@@ -197,6 +198,67 @@ subjects:
 - kind: ServiceAccount
   namespace: argocd
   name: argocd-gitops-demo-applicationset-controller
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-server
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-notifications-controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-tenant-resources
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-notifications
+rules:
+- apiGroups:
+  - argoproj.io
+  resources:
+  - applications
+  - applications/status
+  - applications/finalizers
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-tenant-resources
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+  namespace: demo-notifications
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-tenant-resources
+subjects:
+- kind: ServiceAccount
+  namespace: argocd
+  name: argocd-gitops-demo-argocd-application-controller
 - kind: ServiceAccount
   namespace: argocd
   name: argocd-gitops-demo-argocd-server

@@ -21,6 +21,7 @@ spec:
   sourceNamespaces:
   - demo-team
   - demo-image-updater
+  - demo-notifications
   applicationSet:
     sourceNamespaces:
     - demo-team
@@ -30,7 +31,7 @@ spec:
   notifications:
     enabled: true
     sourceNamespaces:
-    - demo-team
+    - demo-notifications
   imageUpdater:
     enabled: true
     env:

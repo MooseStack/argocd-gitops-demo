@@ -124,8 +124,8 @@ SETUP_TEST_KUBE_EXISTING=1 SETUP_TEST_PATCHES="$work/patches" bash scripts/setup
 jq -e '.namespace == "existing-argocd"' "$work/reuse/settings.json" >/dev/null
 if grep -q '^download\|^apply --server-side' "$SETUP_TEST_LOG"; then exit 1; fi
 jq -e '.data == {}' "$work/patches/argocd-cm.json" >/dev/null
-jq -e '.data["application.namespaces"] == "demo-team,existing-team" and
-  .data["applicationsetcontroller.namespaces"] == "demo-team,existing-team" and
+jq -e '.data["application.namespaces"] == "demo-image-updater,demo-notifications,demo-team,existing-team" and
+  .data["applicationsetcontroller.namespaces"] == "demo-image-updater,demo-team,existing-team" and
   (.data | has("applicationsetcontroller.enable.scm.providers") | not)' "$work/patches/argocd-cmd-params-cm.json" >/dev/null
 jq -e '.data.unrelated == "keep" and .data["application.sync.impersonation.enabled"] == "false"' "$work/reuse/.cleanup/argocd-cm-before.json" >/dev/null
 # Later re-renders keep the discovered instance instead of returning to defaults.

@@ -97,7 +97,9 @@ elif [[ "$action" == observe ]]; then
   case "$lab" in
     applicationsets) "$cli" get applicationsets,applications -n demo-team -l demo.gitops/part-of=argocd-gitops-demo;;
     tracking) "$cli" get configmap demo-tracking-page -n demo-tracking -o 'jsonpath={.metadata.annotations.argocd\.argoproj\.io/tracking-id}{"\n"}';;
-    notifications) "$cli" logs -n demo-notifications deployment/demo-notification-sink --tail=30;;
+    notifications)
+      echo 'A successful sync also sends a POST to the external service: https://ntfy.sh/argocd-gitops-demo'
+      "$cli" logs -n demo-notifications deployment/demo-notification-sink --tail=30;;
     image-updater)
       "$cli" get application image-updater -n demo-image-updater -o 'jsonpath={.spec.source.helm.parameters}{"\n"}'
       "$cli" get deployment image-updater -n demo-image-updater -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}';;
@@ -119,6 +121,7 @@ elif [[ "$action" == observe ]]; then
   esac
 elif [[ "$action" == status ]]; then
   "$cli" get applications,applicationsets -n demo-team -l demo.gitops/part-of=argocd-gitops-demo
+  "$cli" get applications -n demo-notifications -l demo.gitops/part-of=argocd-gitops-demo
   "$cli" get applications,appprojects -n "$ns" -l demo.gitops/part-of=argocd-gitops-demo
 else
   labs=("$lab")

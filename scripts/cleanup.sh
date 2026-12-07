@@ -88,7 +88,7 @@ for resource in argocdcommitstatuses.promoter.argoproj.io promotionstrategies.pr
   delete_labeled "$resource" "$ns"
 done
 delete_labeled applicationsets.argoproj.io demo-team
-for namespace in demo-team "$ns"; do
+for namespace in demo-team demo-notifications "$ns"; do
   delete_labeled applications.argoproj.io "$namespace"
 done
 delete_labeled appprojects.argoproj.io "$ns"

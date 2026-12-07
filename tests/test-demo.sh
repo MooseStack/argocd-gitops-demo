@@ -66,6 +66,21 @@ for platform in kubernetes openshift; do
   else
     read_yaml "$out/notifications.yaml" | jq -e 'any(.[]; .kind == "ConfigMap" and .metadata.name == "argocd-notifications-cm")' >/dev/null
   fi
+  # Tenant notification settings must share the Application's namespace.
+  read_yaml "$out/notifications.yaml" | jq -e '
+    all(.[]; .metadata.namespace == "demo-notifications")' >/dev/null
+  read_yaml "$out/core.yaml" | jq -e '
+    any(.[]; .kind == "AppProject" and (.spec.sourceNamespaces | index("demo-notifications")) != null) and
+    any(.[]; .kind == "RoleBinding" and .metadata.namespace == "demo-notifications" and
+      any(.subjects[]; .name | endswith("notifications-controller")))' >/dev/null
+  if [[ "$platform" == openshift ]]; then
+    read_yaml "$out/install/argocd.yaml" | jq -e '
+      .[0].spec | (.sourceNamespaces | index("demo-notifications")) != null and
+      .notifications.sourceNamespaces == ["demo-notifications"]' >/dev/null
+  else
+    read_yaml "$out/install/argocd-cmd-params-cm.yaml" | jq -e '
+      .[0].data["application.namespaces"] | split(",") | index("demo-notifications") != null' >/dev/null
+  fi
   # Both platforms retain the additional webhook and subscribe to both destinations.
   read_yaml "$out/notifications.yaml" | jq -er '
     .[] | select(.kind == "NotificationsConfiguration" or
@@ -354,7 +369,7 @@ KUBECTL="$work/default-cli" DEMO_TEST_LOG="$work/default-commands" DEMO_TEST_PAT
 jq -e 'keys == ["spec"] and .spec.imageUpdater.enabled == true and (.spec | has("sso") | not) and
   .spec.rbac.policy == "g, real-admins, role:admin\ng, presenter, role:admin\n" and
   .spec.rbac.scopes == "[groups, preferred_username]" and (.spec | has("extraConfig") | not) and
-  .spec.sourceNamespaces == ["demo-team","existing-team"] and
+  .spec.sourceNamespaces == ["demo-image-updater","demo-notifications","demo-team","existing-team"] and
   .spec.applicationSet.extraCommandArgs == ["--enable-progressive-syncs","--loglevel=debug"]' "$work/default-patch.json" >/dev/null
 if grep -q 'apply -f .*install/argocd.yaml' "$work/default-commands"; then exit 1; fi
 # RBAC grants preserve custom defaults/scopes and remain stable on repeated setup.

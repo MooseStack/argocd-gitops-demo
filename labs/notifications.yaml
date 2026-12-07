@@ -4,7 +4,7 @@ metadata:
   name: argocd-notifications-cm
   labels:
     demo.gitops/part-of: argocd-gitops-demo
-  namespace: demo-team
+  namespace: demo-notifications
 data:
   service.webhook.local-sink: |
     url: http://demo-notification-sink.demo-notifications.svc:8080
@@ -38,7 +38,7 @@ metadata:
   name: argocd-notifications-secret
   labels:
     demo.gitops/part-of: argocd-gitops-demo
-  namespace: demo-team
+  namespace: demo-notifications
 type: Opaque
 ---
 apiVersion: v1
@@ -126,7 +126,7 @@ metadata:
   name: demo-notifications
   labels:
     demo.gitops/part-of: argocd-gitops-demo
-  namespace: demo-team
+  namespace: demo-notifications
   annotations:
     notifications.argoproj.io/subscribe.on-demo-sync.local-sink: ''
     notifications.argoproj.io/subscribe.on-demo-sync.ntfy: ''

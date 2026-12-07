@@ -20,7 +20,7 @@ Workloads use separate namespaces so experiments in one lab do not share an envi
 | 8–9. Hydrator and Promoter | `demo-hydrated-dev`, `demo-hydrated-stage`, `demo-hydrated-prod` |
 | 10. OpenShift extras | `demo-console` for the optional Rollout; terminal reuses the tracking lab |
 
-Argo CD controllers, AppProjects, Promoter resources, and webhook credentials stay in the Argo CD namespace. Tenant Applications and the ApplicationSet stay in `demo-team`; the Image Updater `Application` and `ImageUpdater` stay with their workload in `demo-image-updater`. Notification settings remain in `demo-team`. Hydrator and Promoter share workloads because they demonstrate one promotion workflow. Namespaces separate resources; they do not impose network isolation.
+Argo CD controllers, AppProjects, Promoter resources, and webhook credentials stay in the Argo CD namespace. Tenant Applications and the ApplicationSet stay in `demo-team`; the Image Updater `Application` and `ImageUpdater` stay with their workload in `demo-image-updater`. The notification Application, settings, sink, and workloads live together in `demo-notifications`. Hydrator and Promoter share workloads because they demonstrate one promotion workflow. Namespaces separate resources; they do not impose network isolation.
 
 After updating an existing demo, refresh the generated bundles before applying prerequisites or labs. The demo helper applies existing rendered files; it does not regenerate them. Reuse the saved settings to preserve the repository, revision, and Argo CD target:
 
@@ -154,6 +154,16 @@ oc delete configmap demo-copied-metadata -n demo-tracking
 
 ## 3. Notifications owned by the tenant
 
+When upgrading an existing demo that used `demo-team`, rerun setup and prerequisites to grant access to the new Application namespace. Remove the old Application without cascading deletion before deploying the updated lab, so two Applications do not manage the same workloads:
+
+```bash
+bash scripts/setup.sh --config rendered/settings.json --output rendered
+bash scripts/demo.sh run prereqs
+argocd app delete demo-team/demo-notifications --cascade=false --yes
+```
+
+Skip the deletion on a fresh installation. After verifying delivery from the new Application, the old demo notification configuration and empty notification Secret in `demo-team` can be removed.
+
 [Official docs: Tenant notifications](https://argo-cd.readthedocs.io/en/release-3.5/operator-manual/notifications/).
 
 **Script deployment:**
@@ -168,7 +178,7 @@ Or deploy manually and inspect:
 ```bash
 oc apply -f rendered/notifications.yaml
 oc rollout status deployment/demo-notification-sink -n demo-notifications --timeout=180s
-argocd app wait demo-team/demo-notifications --sync --health --timeout 180
+argocd app wait demo-notifications/demo-notifications --sync --health --timeout 180
 oc logs -n demo-notifications deployment/demo-notification-sink --tail=30
 ```
 
@@ -182,12 +192,12 @@ curl --fail --show-error -d "Hi" https://ntfy.sh/argocd-gitops-demo
 
 **Expected:** a JSON receipt and `Hi` for subscribers. Sync the app to test controller delivery.
 
-The Application and tenant notification settings live in `demo-team`; the sink and app workloads live in `demo-notifications`. OpenShift uses `NotificationsConfiguration/default-notifications-configuration` to generate the tenant ConfigMap; Kubernetes configures it directly. No Slack/email account needed.
+The Application, tenant notification settings, Secret, sink, and app workloads all live in `demo-notifications`. OpenShift uses `NotificationsConfiguration/default-notifications-configuration` to generate the tenant ConfigMap; Kubernetes configures it directly. No Slack/email account needed.
 
 If the sink missed startup delivery, sync again:
 
 ```bash
-argocd app sync demo-team/demo-notifications
+argocd app sync demo-notifications/demo-notifications
 oc logs -n demo-notifications deployment/demo-notification-sink --tail=30
 ```
 
