@@ -72,9 +72,11 @@ Install **GnuPG** and the **Argo CD CLI**, then log in as an Argo CD admin and p
 ```bash
 bash scripts/login.sh
 bash scripts/configure-integrity.sh
+SIGNING_KEY=$(cat rendered/.integrity-key-id)
+export SIGNING_KEY
 ```
 
-For Kubernetes, pass `--server HOST[:PORT]` to login. The helper loads `demo.local.yaml`, creates a passwordless demo key valid for one day when no key is configured, imports only its public key, and renders the lab. It prints the `SIGNING_KEY` export for the walkthrough. Private keys stay in your local GnuPG keyring.
+For Kubernetes, pass `--server HOST[:PORT]` to login. The helper loads `demo.local.yaml`, creates a passwordless demo key valid for one day when no key is configured, imports only its public key, and renders the lab. The export loads its saved key ID for the walkthrough; use the same shell when switching clones. Private keys stay in your local GnuPG keyring.
 
 Use `--gpg-key-id ID` for an existing local signing key. Reruns, setup, and rendering reuse the saved key ID in the same output directory; profile/CLI key IDs take priority. Pass `--config FILE` or `--output DIR` when needed.
 

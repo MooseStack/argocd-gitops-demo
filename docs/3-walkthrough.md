@@ -325,9 +325,7 @@ argocd app sync demo-isolation
 
 [Official docs: Git signature verification](https://argo-cd.readthedocs.io/en/release-3.5/user-guide/source-integrity-git-gpg/).
 
-Complete [source integrity setup](2-install.md#source-integrity). In a separate clone, export `SIGNING_KEY` with the configured long key ID.
-
-In that clone, start from a committed revision containing the workloads:
+Complete [source integrity setup](2-install.md#source-integrity). In a separate clone, start from a committed revision containing the workloads:
 
 ```bash
 git switch -c demo-signed
@@ -352,10 +350,10 @@ argocd app sync demo-verified
 
 **Expected failure:** unsigned HEAD is rejected; no ConfigMap deploys. The `sourceIntegrity` policy matches the exact repository URL and trusted key in `head` mode.
 
-In the separate clone, sign a new commit and push:
+In the separate clone, sign a new commit and push. Adjust the `cat` path to the original clone's saved key file (and your output directory if customized):
 
 ```bash
-git -c gpg.format=openpgp -c user.signingkey="$SIGNING_KEY" commit -S --allow-empty -m 'demo: trusted signed source'
+git -c gpg.format=openpgp -c user.signingkey="$(cat rendered/.integrity-key-id)" commit -S --allow-empty -m 'demo: trusted signed source'
 git verify-commit HEAD
 git push origin demo-signed
 ```
