@@ -18,10 +18,10 @@ Workloads use separate namespaces so experiments in one lab do not share an envi
 | 6. Impersonation | `demo-isolation` |
 | 7. Source integrity | `demo-verified` |
 | 8–9. Hydrator and Promoter | `demo-hydrated-dev`, `demo-hydrated-stage`, `demo-hydrated-prod` |
-| 10. OpenShift console | Inspects resources from the other labs |
-| 11. Argo Rollouts | `demo-rollouts` |
-| 12. Web terminal | `demo-tracking` (reuses the tracking lab) |
-| 13. Webhook secrets | Argo CD namespace (no workload) |
+| 10. Argo Rollouts | `demo-rollouts` |
+| 11. Web terminal | `demo-tracking` (reuses the tracking lab) |
+| 12. OpenShift console (OpenShift only) | Inspects resources from the other labs |
+| 13. Webhook secrets (OpenShift only) | Argo CD namespace (no workload) |
 
 Argo CD controllers, AppProjects, Promoter resources, and webhook credentials stay in the Argo CD namespace. Tenant Applications and the ApplicationSet stay in `demo-team`; the Image Updater `Application` and `ImageUpdater` stay with their workload in `demo-image-updater`. The notification Application, settings, sink, and workloads live together in `demo-notifications`. Hydrator and Promoter share workloads because they demonstrate one promotion workflow. Namespaces separate resources; they do not impose network isolation.
 
@@ -76,13 +76,18 @@ Options: `--sso`, `--server HOST[:PORT]` (Kubernetes/custom endpoint), `--output
 
 | Route | Steps | Extra setup |
 | --- | --- | --- |
-| Basic demo | [1. ApplicationSets](#1-applicationsets-in-a-tenant-namespace-and-rollingsync), [2. Tracking](#2-annotation-tracking-and-copied-metadata), [3. Notifications](#3-notifications-owned-by-the-tenant), [5. Helm and CLI](#5-helm-globs-helm-4-ui-filters-and-the-cli) | Completed installation and CLI login |
+| Basic demo | [1. ApplicationSets](#1-applicationsets-in-a-tenant-namespace-and-rollingsync), [2. Tracking](#2-annotation-tracking-and-copied-metadata), [3. Notifications](#3-notifications-owned-by-the-tenant), [5. Helm and CLI](#5-helm-values-ui-filters-and-the-cli) | Completed installation and CLI login |
 | Image automation | [4. Image Updater](#4-image-updater-registry-change-to-running-application) | [Image Updater setup](2-install.md#image-updater) and registry access |
 | Access and trust | [6. Impersonation](#6-impersonation-an-allowed-sync-and-a-denied-sync), [7. Source integrity](#7-source-integrity-unsigned-blocked-trusted-signature-accepted) | GnuPG signing key for step 7 |
 | Git promotion | [8. Hydrator](#8-source-hydrator-review-the-rendered-manifests-in-git), then [9. Promoter](#9-gitops-promoter-health-gates-and-a-production-pr) | [GitHub credentials](2-install.md#github-credentials), commit server, [Promoter setup](2-install.md#gitops-promoter) |
-| OpenShift console | [10. Console](#10-openshift-console) | OpenShift GitOps and starter labs |
-| Progressive delivery | [11. Argo Rollouts](#11-argo-rollouts) | Argo Rollouts controller/CRDs and demo prerequisites |
-| Pod access | [12. Web terminal](#12-web-terminal) | Tracking lab and terminal permissions |
+| Progressive delivery | [10. Argo Rollouts](#10-argo-rollouts) | Argo Rollouts controller/CRDs and demo prerequisites |
+| Pod access | [11. Web terminal](#11-web-terminal) | Tracking lab and terminal permissions |
+
+### OpenShift-only routes
+
+| Route | Steps | Extra setup |
+| --- | --- | --- |
+| OpenShift console | [12. Console](#12-openshift-console) | OpenShift GitOps and starter labs |
 | Webhook configuration | [13. Declarative webhook secrets](#13-declarative-webhook-secrets) | OpenShift GitOps; reachable Argo CD endpoint for delivery testing |
 
 Only marked failures and failure experiments are intentional. Recover before continuing.
@@ -451,28 +456,7 @@ Commit and push a chart message change to `$REVISION`. **Expected:** dev advance
 
 Show the OpenShift promotion UI, or the optional upstream dashboard after checking `v1alpha1.view.promoter.argoproj.io` APIService availability.
 
-## 10. OpenShift console
-
-[Official docs: OpenShift GitOps](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.22).
-
-Requires OpenShift GitOps. Prepare console resources with `bash scripts/demo.sh basic` first.
-
-**Script deployment:**
-
-```bash
-bash scripts/demo.sh run console
-bash scripts/demo.sh observe console
-```
-
-Or configure manually and inspect:
-
-Enable the GitOps plugin in console settings (`oc get consoleplugins` lists names); preserve other plugins when editing `console.operator.openshift.io/cluster`. Refresh the console.
-
-**Expected:** `gitops-plugin` appears in the enabled console plugins. Refresh the console after either deployment method.
-
-**Show:** inspect apps, ApplicationSets, projects, and progressive-sync steps. To inspect ImageUpdaters, complete [lab 4](#4-image-updater-registry-change-to-running-application) first. To inspect Rollouts, complete [lab 11](#11-argo-rollouts).
-
-## 11. Argo Rollouts
+## 10. Argo Rollouts
 
 [Official docs: Canary](https://argo-rollouts.readthedocs.io/en/stable/features/canary/) and [analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/). Interactive commands use the [Rollouts CLI plugin](https://argo-rollouts.readthedocs.io/en/stable/installation/#kubectl-plugin-installation).
 
@@ -510,7 +494,7 @@ bash scripts/demo.sh observe rollouts
 
 **Recover:** restore `version: v2` and `analysis.path: index.html` in Git, commit, push, and sync.
 
-## 12. Web terminal
+## 11. Web terminal
 
 [Official docs: Web-based terminal](https://argo-cd.readthedocs.io/en/release-3.5/operator-manual/web_based_terminal/).
 
@@ -543,7 +527,32 @@ oc get pods -n demo-tracking
 
 **Expected:** the terminal opens and displays the container identity and tracking page HTML.
 
-## 13. Declarative webhook secrets
+## OpenShift only
+
+These labs require OpenShift GitOps. Kubernetes users can skip this section.
+
+### 12. OpenShift console
+
+[Official docs: OpenShift GitOps](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.22).
+
+Requires OpenShift GitOps. Prepare console resources with `bash scripts/demo.sh basic` first.
+
+**Script deployment:**
+
+```bash
+bash scripts/demo.sh run console
+bash scripts/demo.sh observe console
+```
+
+Or configure manually and inspect:
+
+Enable the GitOps plugin in console settings (`oc get consoleplugins` lists names); preserve other plugins when editing `console.operator.openshift.io/cluster`. Refresh the console.
+
+**Expected:** `gitops-plugin` appears in the enabled console plugins. Refresh the console after either deployment method.
+
+**Show:** inspect apps, ApplicationSets, projects, and progressive-sync steps. To inspect ImageUpdaters, complete [lab 4](#4-image-updater-registry-change-to-running-application) first. To inspect Rollouts, complete [lab 10](#10-argo-rollouts).
+
+### 13. Declarative webhook secrets
 
 [Official docs: OpenShift GitOps](https://docs.redhat.com/en/documentation/red_hat_openshift_gitops/1.22).
 

@@ -2,7 +2,7 @@
 
 Most labs deploy the small nginx web app in [argocd-gitops-demo/](argocd-gitops-demo). The [config-only/](config-only) source is used for signature and permission experiments; the impersonation lab switches to the web app to demonstrate a denied Deployment.
 
-The [rollouts/](rollouts) Helm chart deploys a canary Rollout, Services, and HTTP analysis through the [Rollouts Application](../labs/rollouts.yaml). It exposes the shared Service through an OpenShift Route by default. Kubernetes rendering disables the Route; enable Ingress with a unique hostname and optional class in the chart values. Edit its [values](rollouts/values.yaml) for exposure, image, version, and smoke-test path; commit and push before syncing. See [lab 11](../docs/3-walkthrough.md#11-argo-rollouts) for approval, failure, and recovery exercises.
+The [rollouts/](rollouts) Helm chart deploys a canary Rollout, Services, and HTTP analysis through the [Rollouts Application](../labs/rollouts.yaml). It exposes the shared Service through an OpenShift Route by default. Kubernetes rendering disables the Route; enable Ingress with a unique hostname and optional class in the chart values. Edit its [values](rollouts/values.yaml) for exposure, image, version, and smoke-test path; commit and push before syncing. See [lab 10](../docs/3-walkthrough.md#10-argo-rollouts) for approval, failure, and recovery exercises.
 
 ## Change the page
 
