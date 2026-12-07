@@ -61,6 +61,9 @@ fi
 for name in "$namespace" "$instance"; do
   [[ ${#name} -le 63 && "$name" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo 'Use valid Kubernetes namespace and instance names' >&2; exit 1; }
 done
+if [[ "$gpg_key_id" == CHANGE_ME && -f "$output/.integrity-key-id" ]]; then
+  gpg_key_id=$(cat "$output/.integrity-key-id")
+fi
 [[ "$gpg_key_id" == CHANGE_ME || "$gpg_key_id" =~ ^[0-9A-Fa-f]{16,40}$ ]] || { echo 'GPG key ID must contain 16–40 hexadecimal characters' >&2; exit 1; }
 [[ "$github_app_id" =~ ^(0|[1-9][0-9]*)$ && "$github_installation_id" =~ ^(0|[1-9][0-9]*)$ ]] || { echo 'GitHub IDs must be non-negative integers' >&2; exit 1; }
 [[ ! -L "$output" ]] || { echo 'Output directory must not be a symlink' >&2; exit 1; }

@@ -8,6 +8,7 @@ Run from the repository root after reusing or installing Argo CD with the [insta
 | --- | --- | --- |
 | Log in to the CLI | `bash scripts/login.sh` | Discovers the OpenShift Route, prompts for admin login, and verifies the connection. Use `--sso` for SSO, `--server HOST[:PORT]` for Kubernetes or a custom endpoint, and `--output DIR` for custom settings. |
 | Prepare labs | `bash scripts/demo.sh run prereqs` | Creates shared namespaces, project, and permissions. |
+| Prepare source integrity | `bash scripts/configure-integrity.sh` | Reuses or creates a local demo signing key, imports its public key through an admin CLI login, and renders the lab. Accepts render options; saves the key ID for later renders in the same output directory. |
 | Deploy one feature | `bash scripts/demo.sh run tracking` | Applies only tracking. |
 | Learn about a feature | `bash scripts/demo.sh explain tracking` | Prints purpose, prerequisites, and expected evidence; works offline. |
 | Inspect a feature | `bash scripts/demo.sh observe tracking` | Reads current evidence; rerun while apps reconcile. |
@@ -74,4 +75,4 @@ Setup remembers an automatically discovered instance in the output directory; ex
 | [validate.sh](validate.sh) | Checks rendered custom resources against pinned schemas; use `--download` once to cache schemas. |
 | [yaml.sh](yaml.sh), [render.jq](render.jq), [namespace-install.sh](namespace-install.sh), [schema.jq](schema.jq) | Internal parsing, substitution, namespace, and schema helpers. No extra demo steps. |
 
-Local checks: `bash tests/test-demo.sh`, `bash tests/test-setup.sh`, and `bash tests/test-cleanup.sh`.
+Local checks: `bash tests/test-demo.sh`, `bash tests/test-setup.sh`, `bash tests/test-integrity.sh`, and `bash tests/test-cleanup.sh`.

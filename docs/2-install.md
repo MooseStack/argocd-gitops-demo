@@ -67,24 +67,16 @@ Ready after the install command above. If you omitted `--enable-impersonation`, 
 
 ### Source integrity
 
-Use a local GnuPG signing key. To create a demo key:
+Install **GnuPG** and the **Argo CD CLI**, then log in as an Argo CD admin and prepare the signing key:
 
 ```bash
-gpg --quick-generate-key 'GitOps Demo <gitops-demo@example.test>' rsa3072 sign 1d
-gpg --list-secret-keys --keyid-format LONG
+bash scripts/login.sh
+bash scripts/configure-integrity.sh
 ```
 
-Log in with the Argo CD CLI as an admin, then import only the public key:
+For Kubernetes, pass `--server HOST[:PORT]` to login. The helper loads `demo.local.yaml`, creates a passwordless demo key valid for one day when no key is configured, imports only its public key, and renders the lab. It prints the `SIGNING_KEY` export for the walkthrough. Private keys stay in your local GnuPG keyring.
 
-```bash
-export SIGNING_KEY=YOUR_GPG_LONG_KEY_ID
-mkdir -p .demo-secrets
-gpg --armor --export "$SIGNING_KEY" > .demo-secrets/demo-public.asc
-argocd gpg add --from .demo-secrets/demo-public.asc
-bash scripts/setup.sh --config demo.local.yaml --gpg-key-id "$SIGNING_KEY"
-```
-
-Save `gpg_key_id` in your profile for later runs.
+Use `--gpg-key-id ID` for an existing local signing key. Reruns, setup, and rendering reuse the saved key ID in the same output directory; profile/CLI key IDs take priority. Pass `--config FILE` or `--output DIR` when needed.
 
 ### GitHub credentials
 
