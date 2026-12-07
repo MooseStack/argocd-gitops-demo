@@ -113,7 +113,7 @@ for platform in kubernetes openshift; do
       else true end)' "$work/all.json" >/dev/null
   fi
   read_yaml "$out/impersonation.yaml" | jq -e '
-    any(.[]; .kind == "AppProject" and (.spec.namespaceResourceWhitelist | index({group:"",kind:"ServiceAccount"})) != null) and
+    any(.[]; .kind == "AppProject" and (.spec.namespaceResourceWhitelist | index({group:"apps",kind:"Deployment"})) != null) and
     any(.[]; .kind == "Role" and .metadata.name == "demo-configmap-writer" and .rules[0].resources == ["configmaps"] and (.rules[0].verbs | index("*") | not))' >/dev/null
   read_yaml "$out/promoter.yaml" | jq -e '
     any(.[]; .kind == "ScmProvider" and .spec.github.appID == 123 and .spec.github.installationID == 456) and
@@ -190,7 +190,10 @@ if [[ "$1 $2 $3" == 'get cm argocd-cm' ]]; then
   printf '%s' "${DEMO_TEST_IMPERSONATION:-true}"
 fi
 if [[ "$*" == *--dry-run=server* && "${DEMO_TEST_FAIL:-0}" == 1 ]]; then exit 1; fi
-if [[ "$*" == 'auth can-i create serviceaccounts '* ]]; then
+if [[ "$*" == 'auth can-i create configmaps '* ]]; then
+  echo yes; exit 0
+fi
+if [[ "$*" == 'auth can-i create deployments.apps '* ]]; then
   if [[ "${DEMO_TEST_RBAC_ERROR:-0}" == 1 ]]; then echo 'API unavailable' >&2; exit 1; fi
   echo no; exit 1
 fi

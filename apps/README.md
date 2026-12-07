@@ -1,6 +1,6 @@
 # Demo application
 
-Most labs deploy the small nginx web app in [argocd-gitops-demo/](argocd-gitops-demo). The [config-only/](config-only) and [forbidden/](forbidden) sources are used for signature and permission experiments.
+Most labs deploy the small nginx web app in [argocd-gitops-demo/](argocd-gitops-demo). The [config-only/](config-only) source is used for signature and permission experiments; the impersonation lab switches to the web app to demonstrate a denied Deployment.
 
 ## Change the page
 

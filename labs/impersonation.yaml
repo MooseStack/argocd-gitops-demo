@@ -97,8 +97,6 @@ spec:
     kind: Service
   - group: apps
     kind: Deployment
-  - group: ''
-    kind: ServiceAccount
   destinationServiceAccounts:
   - server: https://kubernetes.default.svc
     namespace: demo-isolation

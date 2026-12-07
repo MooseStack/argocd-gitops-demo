@@ -280,34 +280,44 @@ bash scripts/demo.sh run impersonation
 bash scripts/demo.sh observe impersonation
 ```
 
+The observe command labels each permission result:
+
+```text
+Permissions for demo-syncer in namespace demo-isolation:
+  Create ConfigMaps: yes
+  Create Deployments: no
+```
+
 Or deploy manually and inspect:
 
 ```bash
 oc apply -f rendered/impersonation.yaml
 oc auth can-i create configmaps -n demo-isolation \
   --as=system:serviceaccount:demo-isolation:demo-syncer
-oc auth can-i create serviceaccounts -n demo-isolation \
+oc auth can-i create deployments.apps -n demo-isolation \
   --as=system:serviceaccount:demo-isolation:demo-syncer
 argocd app sync demo-isolation
 ```
 
-**Expected:** `yes`, `no`, and successful ConfigMap sync. The controller impersonates only `demo-syncer` here; AppProject restrictions still apply.
+**Expected:** ConfigMap creation is allowed (`yes`), Deployment creation is denied (`no`), and the ConfigMap sync succeeds. The controller impersonates only `demo-syncer` here; AppProject restrictions still apply.
 
-Request a ServiceAccount allowed by the AppProject but denied by the account:
+Try deploying the existing app chart. Its Deployment and Service are allowed by the AppProject but denied by the account. Disable Route and Ingress so the request stays within the project's allowed resource types on either platform:
 
 ```bash
 oc patch application demo-isolation -n "$ARGOCD_NAMESPACE" --type merge \
-  -p '{"spec":{"source":{"path":"apps/forbidden"}}}'
+  -p '{"spec":{"source":{"path":"apps/argocd-gitops-demo","helm":{"valuesObject":{"route":{"enabled":false},"ingress":{"enabled":false}}}}}}'
 argocd app get demo-isolation --hard-refresh
 argocd app sync demo-isolation
 ```
 
-**Expected failure:** Kubernetes denies `should-be-denied` as `system:serviceaccount:demo-isolation:demo-syncer`, proving the RBAC boundary. In 3.5, other operations also impersonate: viewing UI events should fail because the account lacks `events` permission. Add read access only if demonstrating recovery.
+**Expected failure:** Kubernetes denies access to Deployments (and Services) as `system:serviceaccount:demo-isolation:demo-syncer`, proving the RBAC boundary. The chart's Deployment is named `demo-isolation`. The denial may occur while reading resources before creation because the account also lacks read permission for those types. In 3.5, other operations also impersonate: viewing UI events should fail because the account lacks `events` permission. Add read access only if demonstrating recovery.
 
-Recover by reapplying the original bundle and syncing:
+Recover by reapplying the original bundle, clearing the Helm override, and syncing:
 
 ```bash
 oc apply -f rendered/impersonation.yaml
+oc patch application demo-isolation -n "$ARGOCD_NAMESPACE" --type merge \
+  -p '{"spec":{"source":{"helm":null}}}'
 argocd app sync demo-isolation
 ```
 

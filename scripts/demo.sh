@@ -18,7 +18,7 @@ explain() {
     notifications) echo 'Sends webhooks to the local sink and https://ntfy.sh/argocd-gitops-demo after a tenant app syncs. Expect an HTTP POST log and an ntfy message with the app name, Succeeded, and revision. The sink may need a second sync after startup.';;
     image-updater) echo 'Polls latest in the registry and pins its digest in the Application. Requires Image Updater + registry access. Push a rebuilt latest image; expect a new sha256 override and pod rollout.';;
     helm) echo 'Loads values-dev.yaml using the values-d*.yaml glob. Expect dev and the merged chart message in the page ConfigMap.';;
-    impersonation) echo 'Syncs using a restricted Kubernetes account. Expect configmaps: yes and serviceaccounts: no. Requires global impersonation enabled. Enable it, sync, and test denial: docs/3-walkthrough.md, step 6.';;
+    impersonation) echo 'Syncs using a restricted Kubernetes account. Expect configmaps: yes and deployments.apps: no. Requires global impersonation enabled. Enable it, sync, and test denial: docs/3-walkthrough.md, step 6.';;
     integrity) echo 'Requires trusted Git signatures. Needs a signing key + signed-commit branch. Expect unsigned HEAD blocked and trusted signed HEAD accepted. Follow docs/3-walkthrough.md, step 7 first.';;
     hydrator) echo 'Renders Helm into environment/*-next Git branches. Needs Git write credentials + commit server + six branches. Expect preview commits; live deployment waits for merge. Follow docs/3-walkthrough.md, step 8 first.';;
     promoter) echo 'Merges hydrated changes through dev and stage with health gates. Production waits for PR review. Needs Hydrator + GitHub App + Promoter controller. Follow docs/3-walkthrough.md, step 9 first.';;
@@ -105,14 +105,16 @@ elif [[ "$action" == observe ]]; then
       "$cli" get deployment image-updater -n demo-image-updater -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}';;
     helm) "$cli" get configmap demo-helm-page -n demo-helm -o 'jsonpath={.data.index\.html}{"\n"}';;
     impersonation)
-      "$cli" auth can-i create configmaps -n demo-isolation --as=system:serviceaccount:demo-isolation:demo-syncer
+      echo 'Permissions for demo-syncer in namespace demo-isolation:'
+      permission=$("$cli" auth can-i create configmaps -n demo-isolation --as=system:serviceaccount:demo-isolation:demo-syncer)
+      printf '  Create ConfigMaps: %s\n' "$permission"
       # Accept only an explicit "no", not an API/authentication error.
-      if permission=$("$cli" auth can-i create serviceaccounts -n demo-isolation --as=system:serviceaccount:demo-isolation:demo-syncer); then
-        echo 'Unexpected permission: this account can create ServiceAccounts.' >&2; exit 1
+      if permission=$("$cli" auth can-i create deployments.apps -n demo-isolation --as=system:serviceaccount:demo-isolation:demo-syncer); then
+        echo 'Unexpected permission: this account can create Deployments.' >&2; exit 1
       else
         result=$?
         [[ "$result" == 1 && "$permission" == no ]] || exit "$result"
-        echo "$permission"
+        printf '  Create Deployments: %s\n' "$permission"
       fi;;
     integrity) "$cli" get application demo-verified -n "$ns" -o yaml;;
     hydrator) "$cli" get applications -n "$ns" -l demo.gitops/promotion=argocd-gitops-demo;;
