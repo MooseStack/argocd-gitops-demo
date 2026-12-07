@@ -6,7 +6,7 @@ Run from the repository root after reusing or installing Argo CD with the [insta
 
 | Goal | Command | Result |
 | --- | --- | --- |
-| Log in to the CLI | `bash scripts/login.sh` | Discovers the OpenShift Route, prompts for admin login, and verifies the connection. Use `--sso` for SSO, `--server HOST[:PORT]` for Kubernetes or a custom endpoint, and `--output DIR` for custom settings. |
+| Log in to the CLI | `bash scripts/argocdlogin.sh` | Discovers the OpenShift Route, prompts for admin login, and verifies the connection. Use `--sso` for SSO, `--server HOST[:PORT]` for Kubernetes or a custom endpoint, and `--output DIR` for custom settings. |
 | Prepare labs | `bash scripts/demo.sh run prereqs` | Creates shared namespaces, project, and permissions. |
 | Prepare source integrity | `bash scripts/configure-integrity.sh` | Reuses or creates a local demo signing key, imports its public key through an admin CLI login, and renders the lab. Accepts render options; saves the key ID for later renders in the same output directory. |
 | Deploy one feature | `bash scripts/demo.sh run tracking` | Applies only tracking. |

@@ -2,7 +2,7 @@
 # Configure the local Argo CD CLI using the rendered demo settings.
 set -euo pipefail
 usage() {
-  echo 'Usage: bash scripts/login.sh [--output DIR] [--server HOST[:PORT]] [--sso] [--insecure]'
+  echo 'Usage: bash scripts/argocdlogin.sh [--output DIR] [--server HOST[:PORT]] [--sso] [--insecure]'
   echo 'Discovers the OpenShift Route; Kubernetes requires --server.'
   echo 'Prompts for the admin password, or uses browser login with --sso.'
   echo 'Use --insecure only for a trusted lab endpoint with an untrusted certificate.'
@@ -33,7 +33,7 @@ if [[ -z "$server" ]]; then
   if [[ "$platform" == kubernetes ]]; then
     echo 'Pass --server HOST[:PORT] for your Argo CD endpoint.' >&2
     echo "For a local connection, run in another terminal: kubectl port-forward -n '$ns' svc/argocd-server 8080:443" >&2
-    echo 'Then run: bash scripts/login.sh --server localhost:8080 --insecure (plus --output DIR if needed).' >&2
+    echo 'Then run: bash scripts/argocdlogin.sh --server localhost:8080 --insecure (plus --output DIR if needed).' >&2
     exit 1
   fi
   cli=${KUBECTL:-oc}

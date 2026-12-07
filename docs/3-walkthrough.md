@@ -64,10 +64,10 @@ export REVISION="$(jq -r .revision rendered/settings.json)"
 
 ### Connect the Argo CD CLI
 
-Log in separately from the web UI and `oc`. The [helper](../scripts/login.sh) discovers the OpenShift Route and prompts for your password:
+Log in separately from the web UI and `oc`. The [helper](../scripts/argocdlogin.sh) discovers the OpenShift Route and prompts for your password:
 
 ```bash
-bash scripts/login.sh
+bash scripts/argocdlogin.sh
 ```
 
 Options: `--sso`, `--server HOST[:PORT]` (Kubernetes/custom endpoint), `--output DIR`, `--insecure` (trusted lab with an untrusted certificate). Unset stale `ARGOCD_SERVER` values.

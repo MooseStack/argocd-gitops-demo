@@ -70,7 +70,7 @@ Ready after the install command above. If you omitted `--enable-impersonation`, 
 Install **GnuPG** and the **Argo CD CLI**, then log in as an Argo CD admin and prepare the signing key:
 
 ```bash
-bash scripts/login.sh
+bash scripts/argocdlogin.sh
 bash scripts/configure-integrity.sh
 SIGNING_KEY=$(cat rendered/.integrity-key-id)
 export SIGNING_KEY
