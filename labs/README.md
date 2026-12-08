@@ -19,5 +19,7 @@ Use the [walkthrough](../docs/3-walkthrough.md) for starter demonstrations and t
 | 7 | [integrity.yaml](integrity.yaml) | An unsigned commit fails; a trusted signed commit succeeds |
 | 8 | [hydrator.yaml](hydrator.yaml) | Helm output is committed to preview branches |
 | 9 | [promoter.yaml](promoter.yaml) | Health gates promotion; production waits for review |
+| 10a | [rollout-canary.yaml](rollout-canary.yaml) | Canary steps, approval pauses, and HTTP analysis |
+| 10b | [rollout-bluegreen.yaml](rollout-bluegreen.yaml) | Preview analysis and manual active Service switching |
 
 [Commands and configuration](../scripts/README.md) · [Back to the demo](../README.md)

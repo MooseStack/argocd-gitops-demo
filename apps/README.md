@@ -2,7 +2,7 @@
 
 Most labs deploy the small nginx web app in [argocd-gitops-demo/](argocd-gitops-demo). The [config-only/](config-only) source is used for signature and permission experiments; the impersonation lab switches to the web app to demonstrate a denied Deployment.
 
-The [rollouts/](rollouts) Helm chart deploys a canary Rollout, Services, and HTTP analysis through the [Rollouts Application](../labs/rollouts.yaml). It exposes the shared Service through an OpenShift Route by default. Kubernetes rendering disables the Route; enable Ingress with a unique hostname and optional class in the chart values. Edit its [values](rollouts/values.yaml) for exposure, image, version, and smoke-test path; commit and push before syncing. See [lab 10](../docs/3-walkthrough.md#10-argo-rollouts) for approval, failure, and recovery exercises.
+The [rollout-canary/](rollout-canary/) and [rollout-bluegreen/](rollout-bluegreen/) Helm charts deploy separate progressive delivery labs with labeled pages, Services, and HTTP analysis. Each exposes an OpenShift Route by default; Kubernetes rendering disables Routes. Enable Ingress with a unique hostname in each chart's values. Edit [canary values](rollout-canary/values.yaml) or [blue/green values](rollout-bluegreen/values.yaml), commit, and push before syncing. See [lab 10](../docs/3-walkthrough.md#10-argo-rollouts) for approval, failure, and recovery exercises.
 
 ## Change the page
 
@@ -79,7 +79,7 @@ podman push docker.io/moosestack/argocd-gitops-demo:latest
 
 **Expect:** nginx config validation succeeds, then the push reports a digest. Make the repository public or configure cluster pull credentials and Image Updater registry credentials. Build for the cluster's CPU architecture.
 
-Using your own registry? Replace the image reference in these commands, [chart values](argocd-gitops-demo/values.yaml), [Image Updater lab](../labs/image-updater.yaml), [notification receiver](../labs/notifications.yaml), and [Rollouts chart values](rollouts/values.yaml). Commit and push sources; render and reapply changed labs.
+Using your own registry? Replace the image reference in these commands, [chart values](argocd-gitops-demo/values.yaml), [Image Updater lab](../labs/image-updater.yaml), [notification receiver](../labs/notifications.yaml), [canary values](rollout-canary/values.yaml), and [blue/green values](rollout-bluegreen/values.yaml). Commit and push sources; render and reapply changed labs.
 
 For **Image Updater**, first wait for its initial digest override. Then change an image input such as [container/index.html](../container/index.html), rebuild, and push the same `latest` tag. Expect a new `latest@sha256:…` override and rollout after polling. Keep the chart tag at `latest`. Editing the chart's message changes the mounted page, not the image digest; the mounted page also hides the image's bundled HTML.
 

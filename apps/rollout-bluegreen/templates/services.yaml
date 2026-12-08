@@ -1,0 +1,18 @@
+{{- range $suffix := list "" "-preview" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}{{ $suffix }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+spec:
+  # Rollouts selects the active and preview revisions independently.
+  selector:
+    app: {{ $.Release.Name }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

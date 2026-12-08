@@ -11,7 +11,7 @@ Follow the [installation guide](../docs/2-install.md) in order. Run commands fro
 | [kubernetes/](kubernetes) | ConfigMap patches for the upstream Argo CD installation. Rendered and applied by the installer. |
 | [optional/](optional) | RBAC example used in the [web terminal lab](../docs/3-walkthrough.md#11-web-terminal). Render before applying so service accounts match the selected platform. |
 
-Rendering uses the selected platform's files and the optional terminal RBAC example, writing them to `rendered/install/`. It renders the [Rollouts Application](../labs/rollouts.yaml) to `rendered/rollouts.yaml`; Argo CD renders the [Helm chart](../apps/rollouts/) from Git. It excludes the OpenShift Subscription, which must be installed first. The installer applies base configuration. Run `bash scripts/demo.sh run prereqs` separately before the labs.
+Rendering uses the selected platform's files and the optional terminal RBAC example, writing them to `rendered/install/`. It renders the [canary Application](../labs/rollout-canary.yaml) and [blue/green Application](../labs/rollout-bluegreen.yaml) to matching files in `rendered/`; Argo CD renders their charts from Git. It excludes the OpenShift Subscription, which must be installed first. The installer applies base configuration. Run `bash scripts/demo.sh run prereqs` separately before the labs.
 
 ## Existing or custom installations
 

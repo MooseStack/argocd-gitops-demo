@@ -33,6 +33,10 @@ spec:
         - name: web
           image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          volumeMounts:
+            - name: page
+              mountPath: /usr/share/nginx/html
+              readOnly: true
           ports:
             - name: http
               containerPort: 8080
@@ -50,6 +54,10 @@ spec:
               drop: [ALL]
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: page
+          configMap:
+            name: {{ .Release.Name }}-page
   strategy:
     canary:
       stableService: {{ .Release.Name }}-stable

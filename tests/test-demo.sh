@@ -55,7 +55,7 @@ for platform in kubernetes openshift; do
   read_yaml "$out/core.yaml" | jq -e '
     . as $resources |
     [.[] | select(.kind == "AppProject") | .spec.destinationServiceAccounts[]] as $mappings |
-    ($mappings | length) == 12 and all($mappings[];
+    ($mappings | length) == 13 and all($mappings[];
       . as $mapping | any($resources[];
         .kind == "ServiceAccount" and .metadata.name == $mapping.defaultServiceAccount and .metadata.namespace == $mapping.namespace))' >/dev/null
   if [[ "$platform" == openshift ]]; then
@@ -202,7 +202,7 @@ BASH
 chmod +x "$work/cluster-cli"
 export KUBECTL="$work/cluster-cli" DEMO_TEST_LOG="$work/commands"
 bash scripts/demo.sh list | sort > "$work/labs"
-[[ $(wc -l < "$work/labs") == 14 ]]
+[[ $(wc -l < "$work/labs") == 15 ]]
 grep -qx prereqs "$work/labs"
 if grep -qx core "$work/labs"; then exit 1; fi
 bash scripts/demo.sh explain prereqs --output "$work/not-rendered" | grep -q 'Lab prereqs'

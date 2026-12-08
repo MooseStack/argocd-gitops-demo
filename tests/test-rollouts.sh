@@ -4,11 +4,11 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-helm lint "$root/apps/rollouts"
-helm template demo-rollout "$root/apps/rollouts" --namespace demo-rollouts |
+helm lint "$root/apps/rollout-canary"
+helm template demo-rollout-canary "$root/apps/rollout-canary" --namespace demo-rollout-canary |
   bash "$root/scripts/yaml.sh" json > "$work/rollouts.json"
 # Chart overrides must affect both workload and analysis, including namespaced DNS.
-helm template custom "$root/apps/rollouts" --namespace custom-rollouts \
+helm template custom "$root/apps/rollout-canary" --namespace custom-rollouts \
   --set version=v3 --set analysis.path=missing.html --set image.repository=example.test/demo --set image.tag=v3 |
   bash "$root/scripts/yaml.sh" json |
   jq -e 'all(.[]; .metadata.namespace == "custom-rollouts") and
@@ -79,3 +79,32 @@ finally:
     thread.join()
 print('Rollout release gates and HTTP success/failure checks passed.')
 PY
+
+helm lint "$root/apps/rollout-bluegreen"
+helm template demo-rollout-bluegreen "$root/apps/rollout-bluegreen" --namespace demo-rollout-bluegreen |
+  bash "$root/scripts/yaml.sh" json > "$work/bluegreen.json"
+python3 - "$work/rollouts.json" "$work/bluegreen.json" <<'PYTEST'
+import json
+import sys
+for path, title, strategy in zip(sys.argv[1:], ['Canary', 'Blue/Green'], ['canary', 'blueGreen']):
+    resources = json.load(open(path))
+    rollout = next(r for r in resources if r['kind'] == 'Rollout')
+    page = next(r for r in resources if r['kind'] == 'ConfigMap')
+    assert title + '</h1>' in page['data']['index.html']
+    pod = rollout['spec']['template']['spec']
+    assert pod['volumes'][0]['configMap']['name'] == page['metadata']['name']
+    assert pod['containers'][0]['volumeMounts'][0]['mountPath'] == '/usr/share/nginx/html'
+    assert list(rollout['spec']['strategy']) == [strategy]
+    if strategy == 'blueGreen':
+        config = rollout['spec']['strategy'][strategy]
+        services = {r['metadata']['name'] for r in resources if r['kind'] == 'Service'}
+        assert services == {config['activeService'], config['previewService']}
+        assert config['autoPromotionEnabled'] is False
+        analysis = next(r for r in resources if r['kind'] == 'AnalysisTemplate')
+        gate = config['prePromotionAnalysis']
+        assert gate['templates'] == [{'templateName': analysis['metadata']['name']}]
+        assert gate['args'][0]['valueFrom']['fieldRef']['fieldPath'] == 'spec.template.metadata.labels.checkpath'
+        job = analysis['spec']['metrics'][0]['provider']['job']['spec']['template']['spec']['containers'][0]
+        assert job['args'][2] == config['previewService'] + '.' + rollout['metadata']['namespace'] + '.svc'
+print('Both strategy pages and blue/green promotion gates passed.')
+PYTEST

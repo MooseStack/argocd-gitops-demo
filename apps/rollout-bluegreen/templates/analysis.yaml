@@ -1,0 +1,53 @@
+# An actual HTTP request gates promotion; no external metrics service is needed.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ .Release.Name }}-http
+  namespace: {{ .Release.Namespace }}
+  labels:
+    demo.gitops/part-of: argocd-gitops-demo
+spec:
+  args:
+    - name: path
+  metrics:
+    - name: preview-http
+      count: 1
+      failureLimit: 0
+      provider:
+        job:
+          spec:
+            backoffLimit: 0
+            activeDeadlineSeconds: 30
+            template:
+              metadata:
+                labels:
+                  demo.gitops/part-of: argocd-gitops-demo
+              spec:
+                restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  runAsNonRoot: true
+                  seccompProfile: {type: RuntimeDefault}
+                containers:
+                  - name: smoke-test
+                    image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
+                    imagePullPolicy: {{ .Values.image.pullPolicy }}
+                    # Bash TCP support avoids a separate curl/test image.
+                    command: [/bin/bash, -ec]
+                    args:
+                      - |
+                        exec 3<>/dev/tcp/"$1"/"$3"
+                        printf 'GET /%s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' "$2" "$1" >&3
+                        IFS= read -r -t 10 status <&3
+                        printf 'Preview response: %s\n' "$status"
+                        [[ "$status" == *" 200 "* ]]
+                      - --
+                      - {{ .Release.Name }}-preview.{{ .Release.Namespace }}.svc
+                      - {{ "{{args.path}}" | quote }}
+                      - "8080"
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities: {drop: [ALL]}
+                    resources:
+                      requests: {cpu: 10m, memory: 24Mi}
+                      limits: {cpu: 100m, memory: 64Mi}

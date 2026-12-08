@@ -21,7 +21,8 @@ Substitute another feature name for `tracking`. The optional labs use the same `
 | Lab | Prerequisites and result |
 | --- | --- |
 | `console` | OpenShift GitOps and starter labs. Enables `gitops-plugin`, preserving existing console plugins; refresh the console afterwards. |
-| `rollouts` | Argo Rollouts controller/CRDs and demo prerequisites. Applies the `demo-rollouts` Application, which deploys the Helm chart from Git into `demo-rollouts`. Observation includes versions, ReplicaSets, analysis, and Jobs; follow [lab 10](../docs/3-walkthrough.md#10-argo-rollouts) for promotion and failure experiments. |
+| `rollout-canary` | Requires Rollouts controller/CRDs and demo prerequisites. Deploys `demo-rollout-canary` with approval pauses and HTTP analysis. See [lab 10a](../docs/3-walkthrough.md#10a-canary). |
+| `rollout-bluegreen` | Same prerequisites. Deploys `demo-rollout-bluegreen` with preview HTTP analysis and manual traffic switching. See [lab 10b](../docs/3-walkthrough.md#10b-bluegreen). |
 | `terminal` | Tracking lab and Argo CD `exec, create` permission. Enables the terminal and applies rendered Kubernetes exec RBAC in `demo-tracking`. |
 | `webhook-secrets` | OpenShift GitOps and a token file at `.demo-secrets/webhook-token` with owner-only permissions. Creates or updates the standalone Secret and patches the ArgoCD reference. Observation reports key presence without printing credentials. |
 

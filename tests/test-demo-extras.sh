@@ -36,7 +36,7 @@ cd "$work"
 mkdir .demo-secrets
 printf '%s' 'synthetic-test-token' > .demo-secrets/webhook-token
 chmod 600 .demo-secrets/webhook-token
-for lab in console rollouts terminal webhook-secrets; do
+for lab in console rollout-canary rollout-bluegreen terminal webhook-secrets; do
   : > "$EXTRAS_LOG"
   bash "$root/scripts/demo.sh" explain "$lab" --output missing
   [[ ! -s "$EXTRAS_LOG" ]]
@@ -59,6 +59,11 @@ for lab in console rollouts terminal webhook-secrets; do
   : > "$EXTRAS_LOG"
   bash "$root/scripts/demo.sh" observe "$lab" --output "$work/openshift" > "$work/observe.log"
   if grep -Eq '^(apply|patch|create|delete) ' "$EXTRAS_LOG"; then exit 1; fi
+  if [[ "$lab" == rollout-* ]]; then
+    grep -Fqx "get application demo-$lab -n custom-argocd" "$EXTRAS_LOG"
+    grep -Fqx "get services -n demo-$lab -o wide" "$EXTRAS_LOG"
+    grep -Fqx "get replicasets,pods -n demo-$lab -l app=demo-$lab -L version,checkpath" "$EXTRAS_LOG"
+  fi
   if grep -q 'dGVzdA==\|synthetic-test-token' "$work/observe.log" "$EXTRAS_LOG"; then exit 1; fi
 done
 : > "$EXTRAS_LOG"
@@ -74,55 +79,57 @@ bash "$root/scripts/demo.sh" run terminal --output "$work/kubernetes"
 grep -q '^patch configmap argocd-cm -n custom-argocd ' "$EXTRAS_LOG"
 if grep -q '^patch argocd ' "$EXTRAS_LOG"; then exit 1; fi
 # The Rollouts bundle follows the same Application contract on both platforms.
-for platform in openshift kubernetes; do
-  bash "$root/scripts/yaml.sh" json < "$work/$platform/rollouts.yaml" |
-    jq -e 'length == 1 and .[0].kind == "Application" and
-      .[0].metadata.name == "demo-rollouts" and .[0].metadata.namespace == "custom-argocd" and
-      .[0].spec.source.path == "apps/rollouts" and .[0].spec.source.helm.releaseName == "demo-rollout" and
-      .[0].spec.destination.namespace == "demo-rollouts" and
-      .[0].spec.syncPolicy.automated.selfHeal == true and
-      (.[0].spec.syncPolicy.syncOptions | index("RespectIgnoreDifferences=true")) != null' >/dev/null
-  bash "$root/scripts/yaml.sh" json < "$work/$platform/rollouts.yaml" |
-    jq '.[0].spec.source.helm.valuesObject // {}' > "$work/exposure-values.json"
-  helm template demo-rollout "$root/apps/rollouts" --namespace demo-rollouts -f "$work/exposure-values.json" |
+for lab in rollout-canary rollout-bluegreen; do
+  for platform in openshift kubernetes; do
+    bash "$root/scripts/yaml.sh" json < "$work/$platform/$lab.yaml" |
+      jq -e --arg lab "$lab" 'length == 1 and .[0].kind == "Application" and
+        .[0].metadata.name == ("demo-" + $lab) and .[0].metadata.namespace == "custom-argocd" and
+        .[0].spec.source.path == ("apps/" + $lab) and .[0].spec.source.helm.releaseName == ("demo-" + $lab) and
+        .[0].spec.destination.namespace == ("demo-" + $lab) and
+        .[0].spec.syncPolicy.automated.selfHeal == true and
+        (.[0].spec.syncPolicy.syncOptions | index("RespectIgnoreDifferences=true")) != null' >/dev/null
+    bash "$root/scripts/yaml.sh" json < "$work/$platform/$lab.yaml" |
+      jq '.[0].spec.source.helm.valuesObject // {}' > "$work/exposure-values.json"
+    helm template demo-$lab "$root/apps/$lab" --namespace demo-$lab -f "$work/exposure-values.json" |
+      bash "$root/scripts/yaml.sh" json |
+      jq -e --arg lab "$lab" --arg platform "$platform" '
+        if $platform == "openshift" then
+          any(.[]; .kind == "Route" and .metadata.namespace == ("demo-" + $lab) and
+            .spec.to.name == ("demo-" + $lab) and .spec.tls.termination == "edge")
+        else all(.[]; .kind != "Route" and .kind != "Ingress") end' >/dev/null
+    bash "$root/scripts/yaml.sh" json < "$work/$platform/core.yaml" |
+      jq -e --arg lab "$lab" 'any(.[]; .kind == "Namespace" and .metadata.name == ("demo-" + $lab) and
+        .metadata.labels["demo.gitops/part-of"] == "argocd-gitops-demo") and
+        any(.[]; .kind == "RoleBinding" and .metadata.namespace == ("demo-" + $lab)) and
+        any(.[]; .kind == "AppProject" and .metadata.name == "demo" and
+          (.spec.namespaceResourceWhitelist | index({group:"argoproj.io",kind:"Rollout"})) != null and
+          (.spec.namespaceResourceWhitelist | index({group:"argoproj.io",kind:"AnalysisTemplate"})) != null) and
+        any(.[]; .kind == "Role" and .metadata.namespace == ("demo-" + $lab) and .metadata.name == "demo-deployer" and
+          any(.rules[]; (.apiGroups | index("argoproj.io")) != null and
+            (.resources | index("rollouts")) != null and (.resources | index("analysistemplates")) != null)) and
+        all(.[]; .metadata.namespace != "demo-console" and
+          (.kind != "Namespace" or .metadata.name != "demo-console"))' >/dev/null
+    bash "$root/scripts/yaml.sh" json < "$work/$platform/install/terminal-rbac.yaml" |
+      jq -e 'all(.[]; .metadata.namespace == "demo-tracking") and
+        all(.[] | select(.kind == "RoleBinding") | .subjects[]; .namespace == "custom-argocd")' >/dev/null
+  done
+  # An explicit Kubernetes host/class produces an Ingress to the shared Service.
+  helm template demo-$lab "$root/apps/$lab" --namespace demo-$lab \
+    --set route.enabled=false --set ingress.enabled=true --set ingress.host=rollouts.example.test --set ingress.className=nginx |
     bash "$root/scripts/yaml.sh" json |
-    jq -e --arg platform "$platform" '
-      if $platform == "openshift" then
-        any(.[]; .kind == "Route" and .metadata.namespace == "demo-rollouts" and
-          .spec.to.name == "demo-rollout" and .spec.tls.termination == "edge")
-      else all(.[]; .kind != "Route" and .kind != "Ingress") end' >/dev/null
-  bash "$root/scripts/yaml.sh" json < "$work/$platform/core.yaml" |
-    jq -e 'any(.[]; .kind == "Namespace" and .metadata.name == "demo-rollouts" and
-      .metadata.labels["demo.gitops/part-of"] == "argocd-gitops-demo") and
-      any(.[]; .kind == "RoleBinding" and .metadata.namespace == "demo-rollouts") and
-      any(.[]; .kind == "AppProject" and .metadata.name == "demo" and
-        (.spec.namespaceResourceWhitelist | index({group:"argoproj.io",kind:"Rollout"})) != null and
-        (.spec.namespaceResourceWhitelist | index({group:"argoproj.io",kind:"AnalysisTemplate"})) != null) and
-      any(.[]; .kind == "Role" and .metadata.namespace == "demo-rollouts" and .metadata.name == "demo-deployer" and
-        any(.rules[]; (.apiGroups | index("argoproj.io")) != null and
-          (.resources | index("rollouts")) != null and (.resources | index("analysistemplates")) != null)) and
-      all(.[]; .metadata.namespace != "demo-console" and
-        (.kind != "Namespace" or .metadata.name != "demo-console"))' >/dev/null
-  bash "$root/scripts/yaml.sh" json < "$work/$platform/install/terminal-rbac.yaml" |
-    jq -e 'all(.[]; .metadata.namespace == "demo-tracking") and
-      all(.[] | select(.kind == "RoleBinding") | .subjects[]; .namespace == "custom-argocd")' >/dev/null
+    jq -e --arg lab "$lab" 'all(.[]; .kind != "Route") and
+      any(.[]; .kind == "Ingress" and .spec.ingressClassName == "nginx" and
+        .spec.rules[0].host == "rollouts.example.test" and
+        .spec.rules[0].http.paths[0].backend.service.name == ("demo-" + $lab) and
+        .spec.rules[0].http.paths[0].backend.service.port.name == "http")' >/dev/null
+  if helm template demo-$lab "$root/apps/$lab" --set route.enabled=false --set ingress.enabled=true > "$work/missing-host.log" 2>&1; then exit 1; fi
+  grep -q 'Set ingress.host' "$work/missing-host.log"
 done
-# An explicit Kubernetes host/class produces an Ingress to the shared Service.
-helm template demo-rollout "$root/apps/rollouts" --namespace demo-rollouts \
-  --set route.enabled=false --set ingress.enabled=true --set ingress.host=rollouts.example.test --set ingress.className=nginx |
-  bash "$root/scripts/yaml.sh" json |
-  jq -e 'all(.[]; .kind != "Route") and
-    any(.[]; .kind == "Ingress" and .spec.ingressClassName == "nginx" and
-      .spec.rules[0].host == "rollouts.example.test" and
-      .spec.rules[0].http.paths[0].backend.service.name == "demo-rollout" and
-      .spec.rules[0].http.paths[0].backend.service.port.name == "http")' >/dev/null
-if helm template demo-rollout "$root/apps/rollouts" --set route.enabled=false --set ingress.enabled=true > "$work/missing-host.log" 2>&1; then exit 1; fi
-grep -q 'Set ingress.host' "$work/missing-host.log"
 # Stale output must report the exact render command and stop before cluster writes.
 mkdir "$work/stale output"
 cp "$work/openshift/settings.json" "$work/stale output/settings.json"
 : > "$EXTRAS_LOG"
-if bash "$root/scripts/demo.sh" run rollouts --output "$work/stale output" > "$work/stale.log" 2>&1; then exit 1; fi
+if bash "$root/scripts/demo.sh" run rollout-canary --output "$work/stale output" > "$work/stale.log" 2>&1; then exit 1; fi
 printf 'bash scripts/render.sh --config %q --output %q\n' "$work/stale output/settings.json" "$work/stale output" > "$work/render-command"
 grep -Fxf "$work/render-command" "$work/stale.log"
 if grep -Eq '^(apply|patch|create|delete|get crd) ' "$EXTRAS_LOG"; then exit 1; fi

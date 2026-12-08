@@ -18,7 +18,8 @@ Workloads use separate namespaces so experiments in one lab do not share an envi
 | 6. Impersonation | `demo-isolation` |
 | 7. Source integrity | `demo-verified` |
 | 8–9. Hydrator and Promoter | `demo-hydrated-dev`, `demo-hydrated-stage`, `demo-hydrated-prod` |
-| 10. Argo Rollouts | `demo-rollouts` |
+| 10a. Canary | `demo-rollout-canary` |
+| 10b. Blue/green | `demo-rollout-bluegreen` |
 | 11. Web terminal | `demo-tracking` (reuses the tracking lab) |
 | 12. OpenShift console (OpenShift only) | Inspects resources from the other labs |
 | 13. Webhook secrets (OpenShift only) | Argo CD namespace (no workload) |
@@ -458,41 +459,79 @@ Show the OpenShift promotion UI, or the optional upstream dashboard after checki
 
 ## 10. Argo Rollouts
 
-[Official docs: Canary](https://argo-rollouts.readthedocs.io/en/stable/features/canary/) and [analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/). Interactive commands use the [Rollouts CLI plugin](https://argo-rollouts.readthedocs.io/en/stable/installation/#kubectl-plugin-installation).
+[Official docs: Canary](https://argo-rollouts.readthedocs.io/en/stable/features/canary/), [blue/green](https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/), and [analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/). Requires an installed Rollouts controller/CRDs and the [Rollouts CLI plugin](https://argo-rollouts.readthedocs.io/en/stable/installation/#kubectl-plugin-installation) for interactive commands.
 
-**Script deployment:**
+Each lab has its own Helm chart, Application, namespace, and labeled page. Initial deployment skips promotion gates; wait until Healthy before changing `version`.
 
-```bash
-bash scripts/demo.sh run rollouts
-bash scripts/demo.sh observe rollouts
-```
-
-Or apply manually: `oc apply -f rendered/rollouts.yaml`.
-
-**Show:** Argo CD deploys the [Helm chart](../apps/rollouts/) into `demo-rollouts`. Updates follow 25% → approval → HTTP check → 50% → 30-second pause → HTTP check → 100%. Initial deployment skips these steps; wait until Healthy.
-
-**Open:** use the Route shown by observation. For Kubernetes, enable Ingress and set its hostname in [values](../apps/rollouts/values.yaml). Commit, push, and sync changes.
-
-**Change:** set `version: v2` in [values](../apps/rollouts/values.yaml), commit, and push:
+### 10a. Canary
 
 ```bash
-argocd app get demo-rollouts --hard-refresh
-argocd app sync demo-rollouts
-kubectl argo rollouts get rollout demo-rollout -n demo-rollouts --watch
+bash scripts/demo.sh run rollout-canary
+bash scripts/demo.sh observe rollout-canary
 ```
 
-At the 25% pause, exit the watch and promote:
+Or apply manually: `oc apply -f rendered/rollout-canary.yaml`.
+
+**Show:** the [canary chart](../apps/rollout-canary/) displays **Canary**. Updates follow 25% → approval → HTTP check → 50% → 30-second pause → HTTP check → 100%. Percentages are approximate without a traffic router.
+
+**Open:** use the Route shown by observation. For Kubernetes, enable Ingress and set a unique hostname in [canary values](../apps/rollout-canary/values.yaml); commit, push, and sync.
+
+**Change:** set `version: v2` in those values, commit, push, and sync:
 
 ```bash
-kubectl argo rollouts promote demo-rollout -n demo-rollouts
-bash scripts/demo.sh observe rollouts
+argocd app get demo-rollout-canary --hard-refresh
+argocd app sync demo-rollout-canary
+kubectl argo rollouts get rollout demo-rollout-canary -n demo-rollout-canary --watch
 ```
 
-**Expected:** HTTP 200 checks pass and the release advances. Traffic percentages are approximate without a traffic router.
+At the 25% pause, exit the watch and approve:
 
-**Failure:** after `v2` is Healthy, set `version: v3` and `analysis.path: missing.html`, commit, push, and repeat. HTTP 404 fails analysis and aborts before 50%.
+```bash
+kubectl argo rollouts promote demo-rollout-canary -n demo-rollout-canary
+bash scripts/demo.sh observe rollout-canary
+```
+
+**Expected:** HTTP 200 checks pass and the release advances. Observation shows pod versions and stable/canary Service selectors.
+
+**Failure:** after `v2` is Healthy, set `version: v3` and `analysis.path: missing.html`, commit, push, sync, and approve again. HTTP 404 fails analysis and aborts before 50%.
 
 **Recover:** restore `version: v2` and `analysis.path: index.html` in Git, commit, push, and sync.
+
+### 10b. Blue/green
+
+```bash
+bash scripts/demo.sh run rollout-bluegreen
+bash scripts/demo.sh observe rollout-bluegreen
+```
+
+Or apply manually: `oc apply -f rendered/rollout-bluegreen.yaml`.
+
+**Show:** the [blue/green chart](../apps/rollout-bluegreen/) displays **Blue/Green**. The active Service keeps serving the current version while the preview Service selects the candidate. HTTP analysis checks preview before manual promotion switches active traffic; old pods scale down after the controller's default delay.
+
+**Open:** use the Route shown by observation. For Kubernetes, enable Ingress with a different hostname in [blue/green values](../apps/rollout-bluegreen/values.yaml); commit, push, and sync. The Route/Ingress targets the active Service. To inspect preview locally, run `oc port-forward -n demo-rollout-bluegreen service/demo-rollout-bluegreen-preview 8081:8080` and open <http://localhost:8081>.
+
+**Change:** set `version: v2` in blue/green values, commit, push, and sync:
+
+```bash
+argocd app get demo-rollout-bluegreen --hard-refresh
+argocd app sync demo-rollout-bluegreen
+kubectl argo rollouts get rollout demo-rollout-bluegreen -n demo-rollout-bluegreen --watch
+```
+
+Wait for successful preview analysis and the approval pause, then exit the watch and promote:
+
+```bash
+kubectl argo rollouts promote demo-rollout-bluegreen -n demo-rollout-bluegreen
+bash scripts/demo.sh observe rollout-bluegreen
+```
+
+**Expected:** the active Service switches to `v2` together. Inspect Service selectors and pod version labels to compare active and preview.
+
+**Failure:** after `v2` is Healthy, set `version: v3` and `analysis.path: missing.html`, commit, push, and sync. Preview HTTP 404 aborts the release; active traffic stays on `v2`.
+
+**Recover:** restore `version: v2` and `analysis.path: index.html` in Git, commit, push, and sync.
+
+When migrating from the former `rollouts` lab, verify both new apps first, then delete the old `demo-rollouts` Application with cascading deletion and remove its namespace. Re-render and reapply prerequisites as described above.
 
 ## 11. Web terminal
 

@@ -36,7 +36,7 @@ run() {
 }
 selector=demo.gitops/part-of=argocd-gitops-demo
 # Include the former Rollouts namespace for cleanup of older installations.
-namespaces=(demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified demo-tracking demo-notifications demo-image-updater demo-helm demo-hydrated-dev demo-hydrated-stage demo-hydrated-prod demo-rollouts demo-console)
+namespaces=(demo-team demo-dev demo-stage demo-prod demo-isolation demo-verified demo-tracking demo-notifications demo-image-updater demo-helm demo-hydrated-dev demo-hydrated-stage demo-hydrated-prod demo-rollout-canary demo-rollout-bluegreen demo-rollouts demo-console)
 for namespace in "${namespaces[@]}"; do
   object=$("$cli" get namespace "$namespace" --ignore-not-found -o json)
   if [[ -n "$object" ]] && ! jq -e '.metadata.labels["demo.gitops/part-of"] == "argocd-gitops-demo"' <<< "$object" >/dev/null; then

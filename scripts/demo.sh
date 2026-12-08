@@ -22,7 +22,8 @@ explain() {
     integrity) echo 'Requires trusted Git signatures. Needs a signing key + signed-commit branch. Expect unsigned HEAD blocked and trusted signed HEAD accepted. Follow docs/3-walkthrough.md, step 7 first.';;
     hydrator) echo 'Renders Helm into environment/*-next Git branches. Needs Git write credentials + commit server + six branches. Expect preview commits; live deployment waits for merge. Follow docs/3-walkthrough.md, step 8 first.';;
     console) echo 'Enables the OpenShift GitOps console plugin while preserving existing plugins. Requires OpenShift GitOps; prepare starter labs separately. Refresh the console after deployment.';;
-    rollouts) echo 'Deploys the Rollouts Helm chart through demo-rollouts. Change chart values in Git; inspect canary steps, approval pauses, and HTTP analysis. Requires Rollouts controller/CRDs. Follow docs/3-walkthrough.md, step 11.';;
+    rollout-canary) echo 'Deploys the Canary page with approval pauses and HTTP analysis. Requires Rollouts controller/CRDs. Follow docs/3-walkthrough.md, step 10.';;
+    rollout-bluegreen) echo 'Deploys the Blue/Green page with preview HTTP analysis and manual traffic promotion. Requires Rollouts controller/CRDs. Follow docs/3-walkthrough.md, step 10.';;
     terminal) echo 'Enables the web terminal and grants pod exec access in demo-tracking. Requires the tracking lab and Argo CD exec, create permission. Open the tracking pod Terminal.';;
     webhook-secrets) echo 'Configures an OpenShift GitOps webhook Secret reference. Requires .demo-secrets/webhook-token. Observation reports key presence without printing credentials.';;
     promoter) echo 'Merges hydrated changes through dev and stage with health gates. Production waits for PR review. Needs Hydrator + GitHub App + Promoter controller. Follow docs/3-walkthrough.md, step 9 first.';;
@@ -116,15 +117,17 @@ elif [[ "$action" == observe ]]; then
     image-updater)
       "$cli" get application image-updater -n demo-image-updater -o 'jsonpath={.spec.source.helm.parameters}{"\n"}'
       "$cli" get deployment image-updater -n demo-image-updater -o 'jsonpath={.spec.template.spec.containers[0].image}{"\n"}';;
-    rollouts)
-      "$cli" get application demo-rollouts -n "$ns"
-      "$cli" get rollouts -n demo-rollouts
+    rollout-canary|rollout-bluegreen)
+      workload="demo-$lab"
+      "$cli" get application "$workload" -n "$ns"
+      "$cli" get rollouts -n "$workload"
       if [[ "$platform" == openshift ]]; then
-        "$cli" get route demo-rollout -n demo-rollouts --ignore-not-found
+        "$cli" get route "$workload" -n "$workload" --ignore-not-found
       fi
-      "$cli" get ingress demo-rollout -n demo-rollouts --ignore-not-found
-      "$cli" get replicasets,pods -n demo-rollouts -l app=demo-rollout -L version,checkpath
-      "$cli" get analysisruns,jobs -n demo-rollouts;;
+      "$cli" get ingress "$workload" -n "$workload" --ignore-not-found
+      "$cli" get services -n "$workload" -o wide
+      "$cli" get replicasets,pods -n "$workload" -l "app=$workload" -L version,checkpath
+      "$cli" get analysisruns,jobs -n "$workload";;
     helm) "$cli" get configmap demo-helm-page -n demo-helm -o 'jsonpath={.data.index\.html}{"\n"}';;
     impersonation)
       echo 'Permissions for demo-syncer in namespace demo-isolation:'
@@ -166,7 +169,7 @@ else
       exit 1
     }
   done
-  if [[ " ${labs[*]} " == *' rollouts '* ]]; then
+  if [[ " ${labs[*]} " == *' rollout-canary '* || " ${labs[*]} " == *' rollout-bluegreen '* ]]; then
     "$cli" get crd rollouts.argoproj.io analysistemplates.argoproj.io analysisruns.argoproj.io >/dev/null
   fi
   if [[ " ${labs[*]} " == *' impersonation '* && "$action" != check ]]; then
