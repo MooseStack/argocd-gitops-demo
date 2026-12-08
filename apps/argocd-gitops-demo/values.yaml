@@ -11,7 +11,7 @@ message: Welcome to the GitOps argocd-gitops-demo
 # Image Updater watches latest by digest; publishing a new image triggers its lab.
 image:
   repository: docker.io/moosestack/argocd-gitops-demo
-  tag: "latest"
+  tag: "latest123"
 # Kubernetes: needs an Ingress controller, hostname, and route.enabled: false.
 ingress:
   enabled: false
