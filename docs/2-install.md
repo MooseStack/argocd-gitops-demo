@@ -32,11 +32,14 @@ bash scripts/setup.sh --config demo.local.yaml \
      --with-notifications \
      --with-image-updater \
      --with-promoter \
+     --with-rollouts \
      --enable-openshift-console-plugin \
      --enable-impersonation
 ```
 
 Setup reuses an existing Argo CD or installs **OpenShift GitOps 1.22** / **Argo CD 3.5.0**. It waits for controllers and prints login instructions. It does not deploy demo apps yet.
+
+Setup creates the watched namespaces (`demo-team`, `demo-notifications`, and `demo-image-updater`) before enabling the controllers, so Notifications and Image Updater can become ready on the first run. The lab prerequisites command below creates the remaining shared namespaces and permissions.
 
 - **OpenShift:** enables Notifications, Image Updater, and Source Hydrator on the selected instance. The Image Updater watches the Argo CD namespace and `demo-image-updater`, polling every minute for this demo. The flags also wait for Notifications/Image Updater and enable Promoter. Open the printed Route.
 - **Kubernetes:** includes Notifications and Source Hydrator in the base installation; the flags install Image Updater and Promoter. Use your existing UI endpoint or expose the server through an Ingress.
@@ -60,6 +63,18 @@ Use the same profile for every setup run. If you use `--output DIR`, pass it to 
 ### Image Updater
 
 Ready after the install command above. If you omitted its flag, rerun setup with `--with-image-updater`.
+
+### Argo Rollouts
+
+Add `--with-rollouts` for the canary and blue/green labs:
+
+```bash
+bash scripts/setup.sh --config demo.local.yaml --with-rollouts
+```
+
+On OpenShift, this creates a cluster-scoped `RolloutManager` in the selected Argo CD namespace through the GitOps Operator. On Kubernetes, it installs the [upstream v1.10.2 controller](https://github.com/argoproj/argo-rollouts/releases/tag/v1.10.2) in `argo-rollouts`. Setup reuses a compatible existing controller and waits for the CRDs and controller to be ready. Custom scopes or conflicting installations require manual configuration. A custom OpenShift installation namespace must be permitted by the Operator's `CLUSTER_SCOPED_ARGO_ROLLOUTS_NAMESPACES` setting.
+
+CRDs alone do not start a controller: a Rollout can remain Synced/Progressing with no status or pods. Existing Rollouts reconcile once the controller is ready; no Application reapply is needed. Install the [Rollouts CLI plugin](https://argo-rollouts.readthedocs.io/en/stable/installation/#kubectl-plugin-installation) separately for interactive promotion commands. Cleanup preserves this shared controller, as it does other installed controllers and CRDs.
 
 ### Sync impersonation
 

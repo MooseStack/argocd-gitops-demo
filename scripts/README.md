@@ -52,10 +52,12 @@ This only discovers the endpoint; run the printed command to test access. If no 
 
 ```bash
 bash scripts/setup.sh --config demo.local.yaml \
-  --with-notifications --with-image-updater --with-promoter
+  --with-notifications --with-image-updater --with-promoter --with-rollouts
 ```
 
 Setup installs or reuses Argo CD and waits for controllers. The optional flags wait for Notifications and prepare Image Updater and Promoter, including serving certificates on OpenShift. These controllers can be installed before configuring GitHub credentials or a signing key. OpenShift base setup enables Notifications, Image Updater, and Source Hydrator through the selected ArgoCD resource. Add `--enable-impersonation` to explicitly change global impersonation on a reused instance; cleanup can restore its previous value.
+
+Add `--with-rollouts` to install or reuse the Argo Rollouts controller and wait for readiness before the canary or blue/green labs. OpenShift uses a cluster-scoped `RolloutManager`; Kubernetes uses the pinned upstream installation. See [Rollouts setup](../docs/2-install.md#argo-rollouts). The flag also works with `install.sh PLATFORM OUTPUT --with-rollouts`.
 
 On OpenShift, installation grants the current `oc whoami` user Argo CD `role:admin` and adds `preferred_username` to the RBAC scopes. Existing policy rules, scopes, and the default policy are preserved. Repeated setup does not duplicate the grant. Cleanup restores the saved configuration of a reused instance.
 

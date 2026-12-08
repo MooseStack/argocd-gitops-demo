@@ -11,7 +11,26 @@ cat > "$work/bin/oc" <<'BASH'
 set -eu
 printf '%s\n' "$*" >> "$SETUP_TEST_LOG"
 if [[ "$1" == whoami ]]; then echo presenter; exit 0; fi
-if [[ " $* " == *' -f - '* ]]; then cat >/dev/null; fi
+if [[ "$1 $2" == 'config current-context' ]]; then : > "$SETUP_TEST_LOG.namespaces"; fi
+if [[ " $* " == *' -f - '* ]]; then
+  manifest=$(cat)
+  if [[ -n "${SETUP_TEST_MANIFEST:-}" ]]; then printf '%s\n' "$manifest" > "$SETUP_TEST_MANIFEST"; fi
+  if jq -e '.kind == "List" and any(.items[]; .kind == "Namespace")' <<< "$manifest" >/dev/null 2>&1; then
+    jq -e '.items | length == 3 and all(.[]; .kind == "Namespace" and
+      .metadata.labels["demo.gitops/part-of"] == "argocd-gitops-demo")' <<< "$manifest" >/dev/null
+    jq -r '.items[].metadata.name' <<< "$manifest" >> "$SETUP_TEST_LOG.namespaces"
+  fi
+fi
+# Model a fresh cluster: enabling namespace watchers before their namespaces exist fails.
+if [[ "$1 $2" == 'patch argocd' || "$1 $2" == 'patch cm' ||
+      ( "$1 $2" == 'apply -f' && "$3" == */argocd.json ) ]]; then
+  for namespace in demo-team demo-notifications demo-image-updater; do
+    if ! grep -qx "$namespace" "$SETUP_TEST_LOG.namespaces"; then
+      echo "Namespace $namespace is missing before controller configuration" >&2
+      exit 1
+    fi
+  done
+fi
 if [[ "$1" == rollout && "${SETUP_TEST_ROLLOUT_FAIL:-0}" == 1 ]]; then exit 1; fi
 if [[ "$1 $2" == 'auth can-i' && "${SETUP_TEST_AUTH:-yes}" == no ]]; then exit 1; fi
 if [[ "$1 $2" == 'explain appproject.spec.sourceIntegrity' && "${SETUP_TEST_OLD:-0}" == 1 ]]; then exit 1; fi
@@ -23,7 +42,8 @@ done
 case "$1 $2" in
   'api-resources -o')
     if [[ "${SETUP_TEST_ORPHAN_APIS:-0}" == 1 ]]; then echo applications.argoproj.io; fi
-    if [[ "${SETUP_TEST_ADDON_APIS:-0}" == 1 ]]; then echo imageupdaters.argocd-image-updater.argoproj.io; echo promotionstrategies.promoter.argoproj.io; fi;;
+    if [[ "${SETUP_TEST_ADDON_APIS:-0}" == 1 ]]; then echo imageupdaters.argocd-image-updater.argoproj.io; echo promotionstrategies.promoter.argoproj.io; fi
+    if [[ "${SETUP_TEST_ROLLOUT_APIS:-0}" == 1 ]]; then echo rollouts.argoproj.io; fi;;
   'get namespace')
     if [[ "${SETUP_TEST_COLLISION:-0}" == 1 ]]; then echo '{"metadata":{"labels":{}}}'; fi;;
   'get subscriptions.operators.coreos.com')
@@ -36,12 +56,22 @@ case "$1 $2" in
     jq -n --argjson plugins "${SETUP_TEST_PLUGINS:-[\"existing-plugin\"]}" \
       '{metadata:{resourceVersion:"42"},spec:{plugins:$plugins}}';;
   'get argocd')
+    if [[ "${SETUP_TEST_NEW_INSTANCE:-0}" == 1 ]]; then
+      if [[ "$3" == -n ]]; then echo '{"items":[]}'; else exit 1; fi
+      exit 0
+    fi
     if [[ "$3" == -A || "$3" == -n ]]; then
       printf '{"items":[{"metadata":{"name":"openshift-gitops","namespace":"openshift-gitops"}}]}\n'
     else
       jq -n --arg uid "${SETUP_TEST_UID:-setup-test}" '{apiVersion:"argoproj.io/v1beta1",kind:"ArgoCD",metadata:{name:"openshift-gitops",namespace:"openshift-gitops",uid:$uid},spec:{notifications:{enabled:false},imageUpdater:{enabled:false},sourceHydrator:{enabled:false}}}'
     fi;;
+  'get rolloutmanagers')
+    if [[ -n "${SETUP_TEST_MANAGERS:-}" ]]; then printf '%s\n' "$SETUP_TEST_MANAGERS"; else echo '{"items":[]}'; fi;;
   'get deployments')
+    if [[ " $* " == *' app.kubernetes.io/name=argo-rollouts '* ]]; then
+      if [[ -n "${SETUP_TEST_ROLLOUT_CONTROLLERS:-}" ]]; then printf '%s\n' "$SETUP_TEST_ROLLOUT_CONTROLLERS"; else echo '{"items":[]}'; fi
+      exit 0
+    fi
     if [[ "${SETUP_TEST_KUBE_EXISTING:-0}" == 1 ]]; then
       if [[ "${SETUP_TEST_MULTIPLE:-0}" == 1 ]]; then
         echo '{"items":[{"metadata":{"namespace":"existing-argocd"}},{"metadata":{"namespace":"other-argocd"}}]}'
@@ -90,6 +120,9 @@ grep -q '^patch argocd openshift-gitops ' "$SETUP_TEST_LOG"
 grep -q 'https://argocd.example.test' "$work/openshift.log"
 if grep -q 'console.operator.openshift.io\|consoleplugin.console.openshift.io' "$SETUP_TEST_LOG"; then exit 1; fi
 [[ $(grep -n '^wait csv/' "$SETUP_TEST_LOG" | cut -d: -f1) -lt $(grep -n '^patch argocd ' "$SETUP_TEST_LOG" | cut -d: -f1) ]]
+# A new custom Operator instance also needs its watched namespaces before creation.
+bash scripts/render.sh --platform openshift --namespace custom-argocd --instance custom --output "$work/new-instance" > /dev/null
+SETUP_TEST_NEW_INSTANCE=1 bash scripts/install.sh openshift "$work/new-instance" --with-notifications --with-image-updater > /dev/null
 : > "$SETUP_TEST_LOG"
 SETUP_TEST_EXISTING=1 bash scripts/setup.sh --platform openshift --output "$work/openshift" > /dev/null
 if grep -q 'apply .*subscription.yaml' "$SETUP_TEST_LOG"; then exit 1; fi
@@ -239,4 +272,32 @@ bash scripts/setup.sh --config "$work/inferred.yaml" --output "$work/inferred" >
 expected_repo=$(git remote get-url origin)
 expected_revision=$(git symbolic-ref --short HEAD)
 jq -e --arg repo "$expected_repo" --arg rev "$expected_revision" '.repo_url == $repo and .revision == $rev' "$work/inferred/settings.json" >/dev/null
+# Rollouts opt-in creates the missing Operator instance, then waits for readiness.
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_MANIFEST="$work/rollout-manager.json" bash scripts/setup.sh --platform openshift --with-rollouts --output "$work/openshift" > /dev/null
+jq -e '.kind == "RolloutManager" and .metadata.namespace == "openshift-gitops" and .spec.namespaceScoped == false' "$work/rollout-manager.json" >/dev/null
+grep -q '^wait rolloutmanager/argo-rollouts -n openshift-gitops .*Available' "$SETUP_TEST_LOG"
+grep -q '^rollout status deployment/argo-rollouts -n openshift-gitops' "$SETUP_TEST_LOG"
+[[ $(grep -n '^apply -f -$' "$SETUP_TEST_LOG" | tail -1 | cut -d: -f1) -lt $(grep -n '^wait rolloutmanager/' "$SETUP_TEST_LOG" | cut -d: -f1) ]]
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_MANAGERS='{"items":[{"metadata":{"name":"existing","namespace":"shared-rollouts"},"spec":{"namespaceScoped":false}}]}' bash scripts/install-addons.sh openshift "$work/openshift" false false true > /dev/null
+grep -q '^wait rolloutmanager/existing -n shared-rollouts' "$SETUP_TEST_LOG"
+if grep -q '^apply ' "$SETUP_TEST_LOG"; then exit 1; fi
+: > "$SETUP_TEST_LOG"
+if SETUP_TEST_MANAGERS='{"items":[{"spec":{"namespaceScoped":true}}]}' bash scripts/install-addons.sh openshift "$work/openshift" false false true > /dev/null 2>&1; then exit 1; fi
+if grep -q '^apply ' "$SETUP_TEST_LOG"; then exit 1; fi
+# Kubernetes installs a pinned controller, reuses existing controllers, and rejects orphan APIs.
+: > "$SETUP_TEST_LOG"
+bash scripts/setup.sh --platform kubernetes --with-rollouts --output "$work/kubernetes" > /dev/null
+grep -q '^apply --server-side -n argo-rollouts -f .*v1.10.2/install.yaml' "$SETUP_TEST_LOG"
+grep -q '^rollout status deployment/argo-rollouts -n argo-rollouts' "$SETUP_TEST_LOG"
+: > "$SETUP_TEST_LOG"
+SETUP_TEST_ROLLOUT_CONTROLLERS='{"items":[{"metadata":{"name":"argo-rollouts","namespace":"shared-rollouts"},"spec":{"template":{"spec":{"containers":[{"args":[]}]}}}}]}' bash scripts/install-addons.sh kubernetes "$work/kubernetes" false false true > /dev/null
+grep -q '^rollout status deployment/argo-rollouts -n shared-rollouts' "$SETUP_TEST_LOG"
+if grep -q '^apply ' "$SETUP_TEST_LOG"; then exit 1; fi
+: > "$SETUP_TEST_LOG"
+if SETUP_TEST_ROLLOUT_APIS=1 bash scripts/install-addons.sh kubernetes "$work/kubernetes" false false true > /dev/null 2>&1; then exit 1; fi
+if grep -q '^apply ' "$SETUP_TEST_LOG"; then exit 1; fi
+: > "$SETUP_TEST_LOG"
+if SETUP_TEST_ROLLOUT_FAIL=1 bash scripts/install-addons.sh openshift "$work/openshift" false false true > /dev/null 2>&1; then exit 1; fi
 echo 'Setup checks passed (mock cluster).'

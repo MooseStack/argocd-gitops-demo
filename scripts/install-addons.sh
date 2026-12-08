@@ -5,6 +5,7 @@ platform=${1:?Missing platform}
 output=${2:?Missing render directory}
 with_image_updater=${3:-false}
 with_promoter=${4:-false}
+with_rollouts=${5:-false}
 ns=$(jq -er .namespace "$output/settings.json")
 instance=$(jq -er .instance "$output/settings.json")
 cli=${KUBECTL:-}
@@ -67,4 +68,56 @@ else
     "$cli" wait --for=condition=Established crd/promotionstrategies.promoter.argoproj.io --timeout=180s
     "$cli" rollout status deployment/promoter-controller-manager -n promoter-system --timeout=300s
   fi
+fi
+
+if $with_rollouts; then
+  if [[ "$platform" == openshift ]]; then
+    "$cli" wait --for=condition=Established crd/rolloutmanagers.argoproj.io --timeout=180s
+    managers=$("$cli" get rolloutmanagers -A -o json)
+    count=$(jq '.items | length' <<< "$managers")
+    if ((count > 0)); then
+      if ! jq -e '.items | length == 1 and (.[0].spec.namespaceScoped != true) and
+        ((.[0].spec.extraCommandArgs // []) | length == 0)' <<< "$managers" >/dev/null; then
+        echo 'Existing RolloutManagers have custom scope or arguments. Configure a controller for both rollout lab namespaces instead of installing a duplicate.' >&2; exit 1
+      fi
+      rollout_ns=$(jq -r '.items[0].metadata.namespace' <<< "$managers")
+      manager=$(jq -r '.items[0].metadata.name' <<< "$managers")
+      echo "Reusing RolloutManager $rollout_ns/$manager."
+    else
+      rollout_ns=$ns
+      manager=argo-rollouts
+      controllers=$("$cli" get deployments -A -l app.kubernetes.io/name=argo-rollouts -o json)
+      if jq -e '.items | length > 0' <<< "$controllers" >/dev/null; then
+        echo 'A Rollouts controller already exists without a RolloutManager. Inspect it before installing an Operator-managed controller.' >&2; exit 1
+      fi
+      manifest=$(jq -n --arg ns "$rollout_ns" --arg name "$manager" \
+        '{apiVersion:"argoproj.io/v1alpha1",kind:"RolloutManager",metadata:{name:$name,namespace:$ns},spec:{namespaceScoped:false}}')
+      printf '%s\n' "$manifest" | "$cli" apply --dry-run=server -f -
+      printf '%s\n' "$manifest" | "$cli" apply -f -
+    fi
+    "$cli" wait "rolloutmanager/$manager" -n "$rollout_ns" --for=jsonpath='{.status.phase}'=Available --timeout=300s
+  else
+    rollout_ns=argo-rollouts
+    controllers=$("$cli" get deployments -A -l app.kubernetes.io/name=argo-rollouts -o json)
+    count=$(jq '.items | length' <<< "$controllers")
+    if ((count > 0)); then
+      if ! jq -e '.items | length == 1 and .[0].metadata.name == "argo-rollouts" and
+        ([.[0].spec.template.spec.containers[] | (.args // [])[] |
+          select(test("^--(namespaced|instance-id)(=|$)"))] | length == 0)' <<< "$controllers" >/dev/null; then
+        echo 'Existing Rollouts controllers have custom names or scope. Configure them for both rollout lab namespaces instead of installing a duplicate.' >&2; exit 1
+      fi
+      rollout_ns=$(jq -r '.items[0].metadata.namespace' <<< "$controllers")
+      echo "Reusing Argo Rollouts in $rollout_ns."
+    else
+      apis=$("$cli" api-resources -o name)
+      if [[ $'\n'"$apis"$'\n' == *$'\nrollouts.argoproj.io\n'* ]]; then
+        echo 'Rollouts APIs already exist without a supported controller. Inspect the existing installation before installing another.' >&2; exit 1
+      fi
+      "$cli" create namespace "$rollout_ns" --dry-run=client -o yaml | "$cli" apply -f -
+      "$cli" apply --server-side -n "$rollout_ns" -f https://github.com/argoproj/argo-rollouts/releases/download/v1.10.2/install.yaml
+    fi
+  fi
+  "$cli" wait --for=condition=Established crd/rollouts.argoproj.io crd/analysistemplates.argoproj.io crd/analysisruns.argoproj.io --timeout=180s
+  "$cli" wait --for=create deployment/argo-rollouts -n "$rollout_ns" --timeout=300s
+  "$cli" rollout status deployment/argo-rollouts -n "$rollout_ns" --timeout=300s
 fi

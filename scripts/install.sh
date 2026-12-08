@@ -6,7 +6,7 @@ output="${2:-rendered}"
   echo "Usage: $0 kubernetes|openshift [rendered-directory]" >&2
   exit 1
 }
-with_notifications=false with_image_updater=false with_promoter=false enable_impersonation=false
+with_notifications=false with_image_updater=false with_promoter=false with_rollouts=false enable_impersonation=false
 enable_console_plugin=false
 if (($# >= 2)); then shift 2; elif (($#)); then shift; fi
 while (($#)); do
@@ -14,6 +14,7 @@ while (($#)); do
     --with-notifications) with_notifications=true;;
     --with-image-updater) with_image_updater=true;;
     --with-promoter) with_promoter=true;;
+    --with-rollouts) with_rollouts=true;;
     --enable-impersonation) enable_impersonation=true;;
     --enable-openshift-console-plugin) enable_console_plugin=true;;
     *) echo "Unknown installation option: $1" >&2; exit 1;;
@@ -53,6 +54,14 @@ if [[ $'\n'"$resources"$'\n' == *$'\napplications.argoproj.io\n'* ]]; then
     exit 1
   fi
 fi
+prepare_source_namespaces() {
+  # Controllers reconcile these namespaces during installation, before lab prereqs.
+  # Reuse the rendered labels so ownership checks and cleanup remain consistent.
+  bash scripts/yaml.sh json < "$output/core.yaml" |
+    jq '{apiVersion:"v1",kind:"List",items:[.[] | select(.kind == "Namespace") |
+      select(.metadata.name == "demo-team" or .metadata.name == "demo-notifications" or .metadata.name == "demo-image-updater")]}' |
+    "$cli" apply -f -
+}
 if [[ "$platform" == kubernetes ]]; then
   "$cli" create namespace "$ns" --dry-run=client -o yaml | "$cli" apply -f -
   server=$("$cli" get deployment argocd-server -n "$ns" --ignore-not-found -o json)
@@ -87,6 +96,7 @@ if [[ "$platform" == kubernetes ]]; then
       "$cli" apply --server-side -n "$ns" -f -
   fi
   "$cli" wait --for=condition=Established crd/applications.argoproj.io crd/appprojects.argoproj.io crd/applicationsets.argoproj.io --timeout=180s
+  prepare_source_namespaces
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   mkdir -p "$output/.cleanup"
@@ -161,6 +171,7 @@ elif [[ "$platform" == openshift ]]; then
     jq -s --arg platform openshift --arg name "$instance" --argjson reuse true --argjson enable_impersonation "$enable_impersonation" -f scripts/merge-install.jq \
       "$work/before.json" "$work/desired.json" |
       jq --arg user "$current_user" -f scripts/grant-argocd-admin.jq > "$work/argocd-patch.json"
+    prepare_source_namespaces
     "$cli" patch argocd "$instance" -n "$ns" --type merge --patch-file "$work/argocd-patch.json"
   elif [[ "$instance" == openshift-gitops && "$ns" == openshift-gitops ]]; then
     echo "Wait for the GitOps Operator to create its default openshift-gitops instance, then rerun installation." >&2
@@ -169,6 +180,7 @@ elif [[ "$platform" == openshift ]]; then
     bash scripts/yaml.sh json < "$output/install/argocd.yaml" | jq '.[0]' |
       jq --arg user "$current_user" -f scripts/grant-argocd-admin.jq > "$work/argocd.json"
     "$cli" create namespace "$ns" --dry-run=client -o yaml | "$cli" apply -f -
+    prepare_source_namespaces
     "$cli" apply -f "$work/argocd.json"
   fi
   echo "Granted Argo CD admin access to OpenShift user $current_user."
@@ -198,7 +210,7 @@ if [[ "$platform" == openshift ]]; then
     "$cli" rollout status "deployment/$instance-notifications-controller" -n "$ns" --timeout=300s
   fi
 fi
-if $with_image_updater || $with_promoter; then
-  bash scripts/install-addons.sh "$platform" "$output" "$with_image_updater" "$with_promoter"
+if $with_image_updater || $with_promoter || $with_rollouts; then
+  bash scripts/install-addons.sh "$platform" "$output" "$with_image_updater" "$with_promoter" "$with_rollouts"
 fi
 echo "Argo CD setup complete. Run bash scripts/demo.sh run prereqs --output $output before the labs."

@@ -81,7 +81,7 @@ Options: `--sso`, `--server HOST[:PORT]` (Kubernetes/custom endpoint), `--output
 | Image automation | [4. Image Updater](#4-image-updater-registry-change-to-running-application) | [Image Updater setup](2-install.md#image-updater) and registry access |
 | Access and trust | [6. Impersonation](#6-impersonation-an-allowed-sync-and-a-denied-sync), [7. Source integrity](#7-source-integrity-unsigned-blocked-trusted-signature-accepted) | GnuPG signing key for step 7 |
 | Git promotion | [8. Hydrator](#8-source-hydrator-review-the-rendered-manifests-in-git), then [9. Promoter](#9-gitops-promoter-health-gates-and-a-production-pr) | [GitHub credentials](2-install.md#github-credentials), commit server, [Promoter setup](2-install.md#gitops-promoter) |
-| Progressive delivery | [10. Argo Rollouts](#10-argo-rollouts) | Argo Rollouts controller/CRDs and demo prerequisites |
+| Progressive delivery | [10. Argo Rollouts](#10-argo-rollouts) | [Rollouts setup](2-install.md#argo-rollouts) and demo prerequisites |
 | Pod access | [11. Web terminal](#11-web-terminal) | Tracking lab and terminal permissions |
 
 ### OpenShift-only routes
@@ -459,7 +459,7 @@ Show the OpenShift promotion UI, or the optional upstream dashboard after checki
 
 ## 10. Argo Rollouts
 
-[Official docs: Canary](https://argo-rollouts.readthedocs.io/en/stable/features/canary/), [blue/green](https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/), and [analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/). Requires an installed Rollouts controller/CRDs and the [Rollouts CLI plugin](https://argo-rollouts.readthedocs.io/en/stable/installation/#kubectl-plugin-installation) for interactive commands.
+[Official docs: Canary](https://argo-rollouts.readthedocs.io/en/stable/features/canary/), [blue/green](https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/), and [analysis](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/). Complete [Rollouts setup](2-install.md#argo-rollouts) with `bash scripts/setup.sh --config demo.local.yaml --with-rollouts` first; it installs or reuses the controller and waits for readiness. The GitOps Operator providing CRDs alone is insufficient. Install the [Rollouts CLI plugin](https://argo-rollouts.readthedocs.io/en/stable/installation/#kubectl-plugin-installation) for promotion and watch commands.
 
 Each lab has its own Helm chart, Application, namespace, and labeled page. Initial deployment skips promotion gates; wait until Healthy before changing `version`.
 
@@ -653,6 +653,7 @@ Open the affected Application in Argo CD and inspect **Conditions**, **Sync stat
 | Hydration creates no commit | Write Secret, commit server, writable branch, new DRY commit after creating Applications |
 | Promotion is stuck | Application health for exact revision, branch protection, GitHub App permissions, reconcile polling |
 | OpenShift CR field missing | Installed GitOps version and `oc explain`; do not apply unknown fields that the API may prune |
+| Rollout stays Progressing with no status, ReplicaSets, or pods | Missing Rollouts controller; rerun setup with `--with-rollouts` ([setup](2-install.md#argo-rollouts)) |
 | Preview API differs from example | Installed CRD's served schema; upstream components and Red Hat bundles have separate versions |
 
 [← Previous: Installation](2-install.md) · [Next: Cleanup →](4-cleanup.md) · [Documentation home](index.md)
