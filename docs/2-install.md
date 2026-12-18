@@ -54,7 +54,7 @@ Rerun the same command to update settings. Setup replaces stale backups from a d
 
 ## 3. Run the labs
 
-Run `bash scripts/demo.sh run prereqs` once to create shared namespaces and permissions. Open Argo CD using the printed login instructions, then follow the [walkthrough](3-walkthrough.md). Kubernetes users should [configure the demo app's Ingress](../apps/README.md#view-the-page) for labs that use its URL.
+Add `--demo-prereqs` to the setup command or run `bash scripts/demo.sh run prereqs` separately to create shared namespaces and permissions. Open Argo CD using the printed login instructions, then follow the [walkthrough](3-walkthrough.md). Kubernetes users should [configure the demo app's Ingress](../apps/README.md#view-the-page) for labs that use its URL.
 
 ## Optional lab prerequisites
 

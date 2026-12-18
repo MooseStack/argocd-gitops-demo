@@ -41,7 +41,7 @@ For Hydrator, generate and promote fresh rendered manifests so Git contains the 
 
 Prerequisites validate and create namespaces first, then validate and apply the project, service accounts, and RBAC. Namespace creation is a separate apply because server dry-run does not persist namespaces for subsequent resources. If a later check fails, the namespaces remain; fix the error and rerun the command. `check prereqs` stays read-only and requires the namespaces to exist already.
 
-Run prerequisites once, then the starter labs:
+Run prerequisites once, then the starter labs. Skip the first command if you used `--demo-prereqs` during setup:
 
 ```bash
 bash scripts/demo.sh run prereqs

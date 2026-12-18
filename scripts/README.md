@@ -1,6 +1,6 @@
 # Script shortcuts
 
-Run from the repository root after reusing or installing Argo CD with the [installation guide](../docs/2-install.md). Run `bash scripts/demo.sh run prereqs` once before the labs. The [walkthrough](../docs/3-walkthrough.md) explains each feature and its expected result.
+Run from the repository root after reusing or installing Argo CD with the [installation guide](../docs/2-install.md). Use `--demo-prereqs` during setup or run `bash scripts/demo.sh run prereqs` once before the labs. The [walkthrough](../docs/3-walkthrough.md) explains each feature and its expected result.
 
 ## Commands
 
